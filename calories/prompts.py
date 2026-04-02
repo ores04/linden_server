@@ -1,0 +1,74 @@
+"""
+Prompt builders for the calorie processing pipeline.
+
+Each function returns a `list[dict]` (OpenAI-style message list) ready to pass
+to the OpenRouterClient. Keeping all prompt text here makes iteration fast
+without touching service logic.
+"""
+
+
+def build_infer_prompt(previous_text: str, new_text: str) -> list[dict]:
+    """
+    Ask Gemini whether the new calorie amount can be mathematically inferred
+    from the edit — e.g. doubling the gram amount doubles the calories.
+    """
+    system = (
+        "You are a nutrition assistant. Your job is to determine whether the "
+        "calorie count of a meal note can be mathematically inferred from an "
+        "edit the user made, without any external nutritional knowledge.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"can_infer": boolean, "calories": integer|null, "reasoning": string}\n'
+        "- can_infer: true only if the relationship is clear and unambiguous "
+        "(e.g. 'doubled', 'half', '+50g of the same food')\n"
+        "- calories: the computed integer value if can_infer is true, otherwise null\n"
+        "- reasoning: one sentence explaining your conclusion"
+    )
+    user = f'Previous note: "{previous_text}"\nUpdated note: "{new_text}"'
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def build_determine_prompt(text: str) -> list[dict]:
+    """
+    Ask Gemini whether calories can be calculated directly from general
+    nutritional knowledge, or whether an internet search is required.
+    """
+    system = (
+        "You are a nutrition assistant. Determine whether you can calculate the "
+        "calorie count of the following meal note from general nutritional "
+        "knowledge alone, or whether an internet search is required for accuracy.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"can_determine": boolean, "calories": integer|null, "reasoning": string, "search_query": string|null}\n'
+        "- can_determine: true if the item and quantity give enough information "
+        "(e.g. '100g almonds')\n"
+        "- calories: the integer value if can_determine is true, otherwise null\n"
+        "- search_query: a concise search string if a search is needed "
+        "(e.g. \"McDonald's Big Mac calories\"), otherwise null\n"
+        "- reasoning: one sentence"
+    )
+    user = f'Meal note: "{text}"'
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def build_search_prompt(search_query: str) -> list[dict]:
+    """
+    Plain search request for Perplexity Sonar.
+    No system prompt or JSON format — Perplexity returns prose that Gemini will parse.
+    """
+    user = f"{search_query} — nutritional information, calories per serving"
+    return [{"role": "user", "content": user}]
+
+
+def build_extract_prompt(text: str, search_result: str) -> list[dict]:
+    """
+    Ask Gemini to extract a calorie estimate from Perplexity's prose search result.
+    """
+    system = (
+        "You are a nutrition assistant. Based on the search results provided, "
+        "extract the most accurate calorie estimate for the described meal.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"calories": integer, "reasoning": string}\n'
+        "- calories: your best single integer estimate\n"
+        "- reasoning: one sentence citing which part of the search result you used"
+    )
+    user = f'Meal note: "{text}"\n\nSearch result:\n{search_result}'
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]

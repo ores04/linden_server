@@ -1,6 +1,12 @@
 from fastapi import FastAPI
 
+from calories.router import router as calories_router
+from revenuecat.router import router as revenuecat_router
+
 app = FastAPI()
+
+app.include_router(calories_router, prefix="/calories")
+app.include_router(revenuecat_router, prefix="/revenuecat")
 
 
 @app.get("/")

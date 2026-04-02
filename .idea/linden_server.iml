@@ -4,7 +4,7 @@
     <content url="file://$MODULE_DIR$/../linden_server">
       <excludeFolder url="file://$MODULE_DIR$/../linden_server/.venv" />
     </content>
-    <orderEntry type="jdk" jdkName="uv (FastAPIProject)" jdkType="Python SDK" />
+    <orderEntry type="jdk" jdkName="uv (linden_server)" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
 </module>

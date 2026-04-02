@@ -1,9 +1,13 @@
+import logfire
 from fastapi import FastAPI
 
 from calories.router import router as calories_router
 from revenuecat.router import router as revenuecat_router
 
 app = FastAPI()
+
+logfire.configure()
+logfire.instrument_fastapi(app)
 
 app.include_router(calories_router, prefix="/calories")
 app.include_router(revenuecat_router, prefix="/revenuecat")

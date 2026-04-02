@@ -2,6 +2,7 @@ import os
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletion
 
 GEMINI_FLASH_LITE = "google/gemini-3.1-flash-lite-preview"
 PERPLEXITY_SONAR = "perplexity/sonar"
@@ -31,6 +32,20 @@ class OpenRouterClient:
             kwargs["response_format"] = response_format
         completion = await self._client.chat.completions.create(**kwargs)
         return completion.choices[0].message.content
+
+    async def chat_raw(
+        self,
+        model: str,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        response_format: dict | None = None,
+    ) -> ChatCompletion:
+        kwargs: dict = {"model": model, "messages": messages}
+        if response_format is not None:
+            kwargs["response_format"] = response_format
+        if tools:
+            kwargs["tools"] = tools
+        return await self._client.chat.completions.create(**kwargs)
 
     async def gemini_flash_lite(
         self,

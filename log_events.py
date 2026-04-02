@@ -1,0 +1,59 @@
+import logging
+from datetime import datetime, timezone
+from typing import ClassVar, Literal
+
+from pydantic import BaseModel, Field
+
+_logger = logging.getLogger("linden.events")
+
+
+class LogEvent(BaseModel):
+    ts: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    level: ClassVar[int] = logging.INFO
+
+
+def emit(event: LogEvent) -> None:
+    _logger.log(event.level, event.model_dump_json())
+
+
+class StateTransitionEvent(LogEvent):
+    event: Literal["state_transition"] = "state_transition"
+    from_state: str | None
+    to_state: str
+
+
+class LLMCallEvent(LogEvent):
+    event: Literal["llm_call"] = "llm_call"
+    step: str
+    model: str
+
+
+class LLMResponseEvent(LogEvent):
+    event: Literal["llm_response"] = "llm_response"
+    step: str
+    finish_reason: str
+
+
+class ToolInvocationEvent(LogEvent):
+    event: Literal["tool_invocation"] = "tool_invocation"
+    tool_name: str
+    args: dict
+
+
+class ToolResultEvent(LogEvent):
+    event: Literal["tool_result"] = "tool_result"
+    tool_name: str
+    result: dict
+
+
+class WorkoutAgentTurnEvent(LogEvent):
+    event: Literal["workout_agent_turn"] = "workout_agent_turn"
+    turn: int
+    finish_reason: str
+
+
+class ErrorEvent(LogEvent):
+    level: ClassVar[int] = logging.ERROR
+    event: Literal["pipeline_error"] = "pipeline_error"
+    state: str
+    detail: str

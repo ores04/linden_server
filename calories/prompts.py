@@ -72,3 +72,43 @@ def build_extract_prompt(text: str, search_result: str) -> list[dict]:
     )
     user = f'Meal note: "{text}"\n\nSearch result:\n{search_result}'
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def build_classify_prompt(text: str) -> list[dict]:
+    """
+    Ask Gemini to classify the note as either food intake or physical exercise.
+    """
+    system = (
+        "Classify the user note as either 'food' (describing something eaten or drunk, "
+        "a meal, a snack, a drink, or caloric intake) or 'workout' (describing physical "
+        "exercise, a run, gym session, cycling, swimming, strength training, or similar).\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"input_class": "food" | "workout", "reasoning": string}\n'
+        "- input_class: exactly 'food' or 'workout'\n"
+        "- reasoning: one sentence"
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": text}]
+
+
+def build_workout_agent_prompt(text: str, weight_kg: float | None) -> list[dict]:
+    """
+    System + user message for the workout sub-LLM that uses tools to calculate burn.
+    """
+    weight_note = (
+        f"User weight: {weight_kg} kg."
+        if weight_kg is not None
+        else "User weight unknown; use 70 kg as default."
+    )
+    system = (
+        "You are a fitness calorie calculator. Your task is to estimate calories BURNED "
+        "(not consumed) by the described workout. Use the provided tools to calculate "
+        f"accurately.\n{weight_note}\n"
+        "After using the appropriate tool(s), respond ONLY with valid JSON:\n"
+        '{"calories_burned": integer, "reasoning": string, '
+        '"source": "calculated" | "estimated", "exercise_type": string, '
+        '"duration_minutes": integer | null}\n'
+        "- source: 'calculated' if you used a tool, 'estimated' if you had to guess\n"
+        "- exercise_type: e.g. 'running', 'cycling', 'strength_training'\n"
+        "- reasoning: one sentence explaining the result"
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": text}]

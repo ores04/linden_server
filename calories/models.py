@@ -1,20 +1,44 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ProcessNoteRequest(BaseModel):
     text: str
     previous_text: str | None = None
+    user_weight_kg: float | None = None
 
 
-class ProcessNoteResponse(BaseModel):
+class FoodNutriResponse(BaseModel):
+    type: Literal["food"] = "food"
     calories: int
     reasoning: str
     source: Literal["direct", "inferred", "search"]
 
 
+class WorkoutNutriResponse(BaseModel):
+    type: Literal["workout"] = "workout"
+    calories_burned: int
+    reasoning: str
+    source: Literal["calculated", "estimated"]
+    exercise_type: str
+    duration_minutes: int | None = None
+    tools_used: list[str] = Field(default_factory=list)
+
+
+NutriResponse = Annotated[
+    FoodNutriResponse | WorkoutNutriResponse,
+    Field(discriminator="type"),
+]
+
+
 # Internal shapes — used to validate structured JSON returned by LLMs
+
+class ClassifyResponse(BaseModel):
+    """Gemini's answer to: is the note about food intake or physical exercise?"""
+    input_class: Literal["food", "workout"]
+    reasoning: str
+
 
 class InferCaloriesResponse(BaseModel):
     """Gemini's answer to: can the new calorie count be inferred from the edit?"""

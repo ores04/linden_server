@@ -17,10 +17,11 @@ def build_infer_prompt(previous_text: str, new_text: str) -> list[dict]:
         "calorie count of a meal note can be mathematically inferred from an "
         "edit the user made, without any external nutritional knowledge.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"can_infer": boolean, "calories": integer|null, "reasoning": string}\n'
+        '{"can_infer": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string}\n'
         "- can_infer: true only if the relationship is clear and unambiguous "
         "(e.g. 'doubled', 'half', '+50g of the same food')\n"
-        "- calories: the computed integer value if can_infer is true, otherwise null\n"
+        "- calories/protein/fat/carbs: computed values if can_infer is true, otherwise null\n"
+        "- protein/fat/carbs are grams and may be decimals\n"
         "- reasoning: one sentence explaining your conclusion"
     )
     user = f'Previous note: "{previous_text}"\nUpdated note: "{new_text}"'
@@ -37,10 +38,11 @@ def build_determine_prompt(text: str) -> list[dict]:
         "calorie count of the following meal note from general nutritional "
         "knowledge alone, or whether an internet search is required for accuracy.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"can_determine": boolean, "calories": integer|null, "reasoning": string, "search_query": string|null}\n'
+        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null}\n'
         "- can_determine: true if the item and quantity give enough information "
         "(e.g. '100g almonds')\n"
-        "- calories: the integer value if can_determine is true, otherwise null\n"
+        "- calories/protein/fat/carbs: values if can_determine is true, otherwise null\n"
+        "- protein/fat/carbs are grams and may be decimals\n"
         "- search_query: a concise search string if a search is needed "
         "(e.g. \"McDonald's Big Mac calories\"), otherwise null\n"
         "- reasoning: one sentence"
@@ -66,8 +68,9 @@ def build_extract_prompt(text: str, search_result: str) -> list[dict]:
         "You are a nutrition assistant. Based on the search results provided, "
         "extract the most accurate calorie estimate for the described meal.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"calories": integer, "reasoning": string}\n'
+        '{"calories": integer, "protein": number, "fat": number, "carbs": number, "reasoning": string}\n'
         "- calories: your best single integer estimate\n"
+        "- protein/fat/carbs: grams and may be decimals\n"
         "- reasoning: one sentence citing which part of the search result you used"
     )
     user = f'Meal note: "{text}"\n\nSearch result:\n{search_result}'

@@ -12,6 +12,9 @@ class ProcessNoteRequest(BaseModel):
 class FoodNutriResponse(BaseModel):
     type: Literal["food"] = "food"
     calories: int
+    protein: float
+    fat: float
+    carbs: float
     reasoning: str
     source: Literal["direct", "inferred", "search"]
 
@@ -44,6 +47,9 @@ class InferCaloriesResponse(BaseModel):
     """Gemini's answer to: can the new calorie count be inferred from the edit?"""
     can_infer: bool
     calories: int | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
     reasoning: str
 
 
@@ -51,6 +57,9 @@ class DetermineCaloriesResponse(BaseModel):
     """Gemini's answer to: can calories be determined directly, or is a search needed?"""
     can_determine: bool
     calories: int | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
     reasoning: str
     search_query: str | None
 
@@ -58,4 +67,7 @@ class DetermineCaloriesResponse(BaseModel):
 class ExtractCaloriesResponse(BaseModel):
     """Gemini's answer after receiving Perplexity's search result."""
     calories: int
+    protein: float
+    fat: float
+    carbs: float
     reasoning: str

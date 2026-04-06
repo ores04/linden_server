@@ -1,8 +1,9 @@
 import os
 
 from dotenv import load_dotenv
-from openai import AsyncOpenAI
+from posthog.ai.openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
+from posthog import Posthog
 
 GEMINI_FLASH_LITE = "google/gemini-3.1-flash-lite-preview"
 PERPLEXITY_SONAR = "perplexity/sonar"
@@ -13,12 +14,18 @@ load_dotenv()
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
+posthog = Posthog(
+    "phc_wEysGAvDGAmiPDgATXnGmubkp8mqMUTf9eU5JFnQnPCJ",
+    host="https://eu.i.posthog.com"
+)
+
 
 class OpenRouterClient:
     def __init__(self):
         self._client = AsyncOpenAI(
             api_key=OPENROUTER_API_KEY,
             base_url="https://openrouter.ai/api/v1",
+            posthog_client=posthog,
         )
 
     async def chat(

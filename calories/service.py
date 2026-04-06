@@ -84,9 +84,18 @@ async def _state_food_infer(ctx: StateContext) -> None:
     infer = _parse(raw, InferCaloriesResponse, step="infer", ctx=ctx)
     if infer is None:
         return
-    if infer.can_infer and infer.calories is not None:
+    if (
+        infer.can_infer
+        and infer.calories is not None
+        and infer.protein is not None
+        and infer.fat is not None
+        and infer.carbs is not None
+    ):
         ctx.result = FoodNutriResponse(
             calories=infer.calories,
+            protein=infer.protein,
+            fat=infer.fat,
+            carbs=infer.carbs,
             reasoning=infer.reasoning,
             source="inferred",
         )
@@ -106,9 +115,18 @@ async def _state_food_determine(ctx: StateContext) -> None:
     determine = _parse(raw, DetermineCaloriesResponse, step="determine", ctx=ctx)
     if determine is None:
         return
-    if determine.can_determine and determine.calories is not None:
+    if (
+        determine.can_determine
+        and determine.calories is not None
+        and determine.protein is not None
+        and determine.fat is not None
+        and determine.carbs is not None
+    ):
         ctx.result = FoodNutriResponse(
             calories=determine.calories,
+            protein=determine.protein,
+            fat=determine.fat,
+            carbs=determine.carbs,
             reasoning=determine.reasoning,
             source="direct",
         )
@@ -142,6 +160,9 @@ async def _state_food_extract(ctx: StateContext) -> None:
         return
     ctx.result = FoodNutriResponse(
         calories=extract.calories,
+        protein=extract.protein,
+        fat=extract.fat,
+        carbs=extract.carbs,
         reasoning=extract.reasoning,
         source="search",
     )

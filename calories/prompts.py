@@ -79,16 +79,34 @@ def build_extract_prompt(text: str, search_result: str) -> list[dict]:
 
 def build_classify_prompt(text: str) -> list[dict]:
     """
-    Ask Gemini to classify the note as either food intake or physical exercise.
+    Ask Gemini to classify the note as food intake, physical exercise, or water intake.
     """
     system = (
-        "Classify the user note as either 'food' (describing something eaten or drunk, "
-        "a meal, a snack, a drink, or caloric intake) or 'workout' (describing physical "
-        "exercise, a run, gym session, cycling, swimming, strength training, or similar).\n"
+        "Classify the user note into exactly one of three categories:\n"
+        "- 'food': describing something eaten, a meal, a snack, or caloric intake\n"
+        "- 'workout': describing physical exercise, a run, gym session, cycling, swimming, strength training, or similar\n"
+        "- 'water': describing water or other non-caloric fluid consumed (e.g. 'drank 500ml water', '2 glasses of water')\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"input_class": "food" | "workout", "reasoning": string}\n'
-        "- input_class: exactly 'food' or 'workout'\n"
+        '{"input_class": "food" | "workout" | "water", "reasoning": string}\n'
+        "- input_class: exactly 'food', 'workout', or 'water'\n"
         "- reasoning: one sentence"
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": text}]
+
+
+def build_water_prompt(text: str) -> list[dict]:
+    """
+    Ask Gemini to estimate the amount of water consumed in millilitres.
+    """
+    system = (
+        "You are a hydration tracking assistant. Estimate how many millilitres of water "
+        "the user consumed based on their note. Use standard reference volumes when exact "
+        "amounts are not given (e.g. one glass ≈ 250 ml, one large bottle ≈ 750 ml).\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"amount_ml": integer, "reasoning": string, "source": "direct" | "estimated"}\n'
+        "- amount_ml: best single integer estimate in millilitres\n"
+        "- source: 'direct' if an explicit volume is stated, 'estimated' if inferred from context\n"
+        "- reasoning: one sentence explaining the estimate"
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": text}]
 

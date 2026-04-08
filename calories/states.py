@@ -5,7 +5,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from calories.models import FoodNutriResponse, ProcessNoteRequest, WorkoutNutriResponse
+    from calories.models import FoodNutriResponse, ProcessNoteRequest, WaterNutriResponse, WorkoutNutriResponse
 
 
 class ProcessingState(StrEnum):
@@ -15,6 +15,7 @@ class ProcessingState(StrEnum):
     FOOD_SEARCHING = auto()
     FOOD_EXTRACTING = auto()
     WORKOUT_PROCESSING = auto()
+    WATER_PROCESSING = auto()
     DONE = auto()
     ERROR = auto()
 
@@ -23,10 +24,10 @@ class ProcessingState(StrEnum):
 class StateContext:
     request: ProcessNoteRequest
     state: ProcessingState = field(default=ProcessingState.CLASSIFYING)
-    input_class: Literal["food", "workout"] | None = None
+    input_class: Literal["food", "workout", "water"] | None = None
     search_raw: str | None = None
     search_query: str | None = None
-    result: FoodNutriResponse | WorkoutNutriResponse | None = None
+    result: FoodNutriResponse | WorkoutNutriResponse | WaterNutriResponse | None = None
     error: Exception | None = None
 
     def transition_to(self, new_state: ProcessingState) -> None:

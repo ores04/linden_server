@@ -8,6 +8,7 @@ app = FastAPI()
 
 logfire.configure()
 logfire.instrument_fastapi(app)
+logfire.instrument_pydantic_ai()
 
 app.include_router(calories_router, prefix="/calories")
 app.include_router(revenuecat_router, prefix="/revenuecat")

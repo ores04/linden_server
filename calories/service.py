@@ -1,33 +1,25 @@
-from typing import TypeVar
-
 from fastapi import HTTPException
-from pydantic import ValidationError
 
-T = TypeVar("T")
-
-from calories.models import (
-    ClassifyResponse,
-    DetermineCaloriesResponse,
-    ExtractCaloriesResponse,
-    FoodNutriResponse,
-    InferCaloriesResponse,
-    ProcessNoteRequest,
-    WorkoutNutriResponse,
+from calories.agents import (
+    classify_note,
+    determine_food_note,
+    estimate_water_note,
+    extract_food_note,
+    infer_food_note,
+    search_food_note,
 )
-from calories.prompts import (
-    build_classify_prompt,
-    build_determine_prompt,
-    build_extract_prompt,
-    build_infer_prompt,
-    build_search_prompt,
+from calories.models import (
+    FoodNutriResponse,
+    ProcessNoteRequest,
+    WaterNutriResponse,
+    WorkoutNutriResponse,
 )
 from calories.states import ProcessingState, StateContext
 from calories.workout.agent import run_workout_agent
-from log_events import ErrorEvent, LLMCallEvent, LLMResponseEvent, emit
-from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT, router_client
+from log_events import ErrorEvent, emit
 
 
-async def process_note(req: ProcessNoteRequest) -> FoodNutriResponse | WorkoutNutriResponse:
+async def process_note(req: ProcessNoteRequest) -> FoodNutriResponse | WorkoutNutriResponse | WaterNutriResponse:
     ctx = StateContext(request=req)
 
     while ctx.state not in (ProcessingState.DONE, ProcessingState.ERROR):
@@ -44,6 +36,8 @@ async def process_note(req: ProcessNoteRequest) -> FoodNutriResponse | WorkoutNu
                 await _state_food_extract(ctx)
             case ProcessingState.WORKOUT_PROCESSING:
                 await _state_workout(ctx)
+            case ProcessingState.WATER_PROCESSING:
+                await _state_water(ctx)
 
     if ctx.state == ProcessingState.ERROR:
         raise ctx.error  # type: ignore[misc]
@@ -54,19 +48,12 @@ async def process_note(req: ProcessNoteRequest) -> FoodNutriResponse | WorkoutNu
 # ── State handlers ─────────────────────────────────────────────────────────────
 
 async def _state_classify(ctx: StateContext) -> None:
-    raw = await _call_llm(
-        coro=router_client.gemini_flash_lite(
-            messages=build_classify_prompt(ctx.request.text),
-            response_format=JSON_FORMAT,
-        ),
-        step="classify",
-    )
-    classify = _parse(raw, ClassifyResponse, step="classify", ctx=ctx)
-    if classify is None:
-        return
+    classify = await classify_note(ctx.request.text)
     ctx.input_class = classify.input_class
     if classify.input_class == "workout":
         ctx.transition_to(ProcessingState.WORKOUT_PROCESSING)
+    elif classify.input_class == "water":
+        ctx.transition_to(ProcessingState.WATER_PROCESSING)
     elif ctx.request.previous_text is not None:
         ctx.transition_to(ProcessingState.FOOD_INFERRING)
     else:
@@ -74,16 +61,7 @@ async def _state_classify(ctx: StateContext) -> None:
 
 
 async def _state_food_infer(ctx: StateContext) -> None:
-    raw = await _call_llm(
-        coro=router_client.gemini_flash_lite(
-            messages=build_infer_prompt(ctx.request.previous_text, ctx.request.text),  # type: ignore[arg-type]
-            response_format=JSON_FORMAT,
-        ),
-        step="infer",
-    )
-    infer = _parse(raw, InferCaloriesResponse, step="infer", ctx=ctx)
-    if infer is None:
-        return
+    infer = await infer_food_note(ctx.request.previous_text or "", ctx.request.text)
     if (
         infer.can_infer
         and infer.calories is not None
@@ -105,16 +83,7 @@ async def _state_food_infer(ctx: StateContext) -> None:
 
 
 async def _state_food_determine(ctx: StateContext) -> None:
-    raw = await _call_llm(
-        coro=router_client.gemini_flash_lite(
-            messages=build_determine_prompt(ctx.request.text),
-            response_format=JSON_FORMAT,
-        ),
-        step="determine",
-    )
-    determine = _parse(raw, DetermineCaloriesResponse, step="determine", ctx=ctx)
-    if determine is None:
-        return
+    determine = await determine_food_note(ctx.request.text)
     if (
         determine.can_determine
         and determine.calories is not None
@@ -137,27 +106,12 @@ async def _state_food_determine(ctx: StateContext) -> None:
 
 
 async def _state_food_search(ctx: StateContext) -> None:
-    raw = await _call_llm(
-        coro=router_client.perplexity_sonar(
-            messages=build_search_prompt(ctx.search_query or ctx.request.text),
-        ),
-        step="search",
-    )
-    ctx.search_raw = raw
+    ctx.search_raw = await search_food_note(ctx.search_query or ctx.request.text)
     ctx.transition_to(ProcessingState.FOOD_EXTRACTING)
 
 
 async def _state_food_extract(ctx: StateContext) -> None:
-    raw = await _call_llm(
-        coro=router_client.gemini_flash_lite(
-            messages=build_extract_prompt(ctx.request.text, ctx.search_raw or ""),
-            response_format=JSON_FORMAT,
-        ),
-        step="extract",
-    )
-    extract = _parse(raw, ExtractCaloriesResponse, step="extract", ctx=ctx)
-    if extract is None:
-        return
+    extract = await extract_food_note(ctx.request.text, ctx.search_raw or "")
     ctx.result = FoodNutriResponse(
         calories=extract.calories,
         protein=extract.protein,
@@ -183,27 +137,12 @@ async def _state_workout(ctx: StateContext) -> None:
     ctx.transition_to(ProcessingState.DONE)
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
+async def _state_water(ctx: StateContext) -> None:
+    water = await estimate_water_note(ctx.request.text)
+    ctx.result = WaterNutriResponse(
+        amount_ml=water.amount_ml,
+        reasoning=water.reasoning,
+        source=water.source,
+    )
+    ctx.transition_to(ProcessingState.DONE)
 
-async def _call_llm(coro, step: str) -> str:
-    emit(LLMCallEvent(step=step, model=GEMINI_FLASH_LITE))
-    try:
-        result = await coro
-        emit(LLMResponseEvent(step=step, finish_reason="stop"))
-        return result
-    except Exception as exc:
-        emit(ErrorEvent(state=step, detail=str(exc)))
-        raise HTTPException(status_code=502, detail=f"LLM provider error — {step}") from exc
-
-
-def _parse(raw: str, model: type[T], *, step: str, ctx: StateContext) -> T | None:
-    try:
-        return model.model_validate_json(raw)
-    except ValidationError:
-        emit(ErrorEvent(state=step, detail=f"Unexpected response format: {raw}"))
-        ctx.error = HTTPException(
-            status_code=502,
-            detail=f"LLM returned unexpected response format — {step}",
-        )
-        ctx.transition_to(ProcessingState.ERROR)
-        return None

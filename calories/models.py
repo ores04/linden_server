@@ -29,8 +29,15 @@ class WorkoutNutriResponse(BaseModel):
     tools_used: list[str] = Field(default_factory=list)
 
 
+class WaterNutriResponse(BaseModel):
+    type: Literal["water"] = "water"
+    amount_ml: int
+    reasoning: str
+    source: Literal["direct", "estimated"]
+
+
 NutriResponse = Annotated[
-    FoodNutriResponse | WorkoutNutriResponse,
+    FoodNutriResponse | WorkoutNutriResponse | WaterNutriResponse,
     Field(discriminator="type"),
 ]
 
@@ -38,9 +45,16 @@ NutriResponse = Annotated[
 # Internal shapes — used to validate structured JSON returned by LLMs
 
 class ClassifyResponse(BaseModel):
-    """Gemini's answer to: is the note about food intake or physical exercise?"""
-    input_class: Literal["food", "workout"]
+    """Gemini's answer to: is the note about food intake, physical exercise, or water intake?"""
+    input_class: Literal["food", "workout", "water"]
     reasoning: str
+
+
+class DetermineWaterResponse(BaseModel):
+    """Gemini's answer to: how much water was consumed?"""
+    amount_ml: int
+    reasoning: str
+    source: Literal["direct", "estimated"]
 
 
 class InferCaloriesResponse(BaseModel):

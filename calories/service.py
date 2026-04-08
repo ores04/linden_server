@@ -128,6 +128,9 @@ async def _state_workout(ctx: StateContext) -> None:
         ctx.result = await run_workout_agent(
             text=ctx.request.text,
             weight_kg=ctx.request.user_weight_kg,
+            age=ctx.request.user_age,
+            sex=ctx.request.user_sex,
+            height_cm=ctx.request.user_height_cm,
         )
     except HTTPException:
         raise

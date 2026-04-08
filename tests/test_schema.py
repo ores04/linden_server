@@ -19,7 +19,10 @@ class TestResponseShape:
     """Structural checks on the NutriResponse discriminated union."""
 
     FOOD_REQUIRED = {"type", "calories", "protein", "fat", "carbs", "reasoning", "source"}
-    WORKOUT_REQUIRED = {"type", "calories_burned", "reasoning", "source", "exercise_type", "tools_used"}
+    WORKOUT_REQUIRED = {
+        "type", "kcal_min", "kcal_max", "method_used", "confidence",
+        "protein_g", "carbs_g", "recovery_reasoning", "clarification_needed", "tools_used",
+    }
 
     @pytest.mark.parametrize("text", ["apple", "bowl of oatmeal"])
     def test_food_response_has_required_fields(self, client, text):

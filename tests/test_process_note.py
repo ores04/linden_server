@@ -83,12 +83,14 @@ def test_workout(client, text):
         f"Expected 'workout' classification for: {text!r}\n"
         f"Got: {data}"
     )
-    assert isinstance(data["calories_burned"], int)
-    assert data["calories_burned"] > 0
-    assert data["source"] in ("calculated", "estimated")
-    assert data["exercise_type"]
-    assert data["reasoning"]
-    # tools_used may be empty if the agent estimated without calling a tool
+    assert isinstance(data["kcal_min"], int) and data["kcal_min"] > 0
+    assert isinstance(data["kcal_max"], int) and data["kcal_max"] >= data["kcal_min"]
+    assert data["method_used"] in ("hr", "volume", "met")
+    assert data["confidence"] in ("high", "medium", "low")
+    assert isinstance(data["protein_g"], int)
+    assert isinstance(data["carbs_g"], int)
+    assert data["recovery_reasoning"]
+    assert isinstance(data["clarification_needed"], bool)
     assert isinstance(data["tools_used"], list)
 
 
@@ -100,7 +102,8 @@ def test_workout_with_user_weight(client, text):
 
     data = resp.json()
     assert data["type"] == "workout"
-    assert data["calories_burned"] > 0
+    assert data["kcal_min"] > 0
+    assert data["kcal_max"] >= data["kcal_min"]
 
 
 # ── Water and drink entries ────────────────────────────────────────────────────

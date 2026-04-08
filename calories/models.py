@@ -7,6 +7,9 @@ class ProcessNoteRequest(BaseModel):
     text: str
     previous_text: str | None = None
     user_weight_kg: float | None = None
+    user_age: int | None = None
+    user_sex: Literal["male", "female"] | None = None
+    user_height_cm: float | None = None
 
 
 class FoodNutriResponse(BaseModel):
@@ -21,11 +24,15 @@ class FoodNutriResponse(BaseModel):
 
 class WorkoutNutriResponse(BaseModel):
     type: Literal["workout"] = "workout"
-    calories_burned: int
-    reasoning: str
-    source: Literal["calculated", "estimated"]
-    exercise_type: str
-    duration_minutes: int | None = None
+    kcal_min: int
+    kcal_max: int
+    method_used: Literal["hr", "volume", "met"]
+    confidence: Literal["high", "medium", "low"]
+    protein_g: int
+    carbs_g: int
+    recovery_reasoning: str
+    clarification_needed: bool = False
+    clarification_question: str | None = None
     tools_used: list[str] = Field(default_factory=list)
 
 

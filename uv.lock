@@ -839,6 +839,7 @@ dependencies = [
     { name = "openai" },
     { name = "pydantic-ai-slim", extra = ["openrouter"] },
     { name = "pydantic-evals", extra = ["logfire"] },
+    { name = "pyyaml" },
     { name = "supabase" },
     { name = "uvicorn" },
 ]
@@ -867,6 +868,7 @@ requires-dist = [
     { name = "pydantic-evals", extras = ["logfire"], specifier = ">=1.78.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-anyio", marker = "extra == 'dev'", specifier = ">=0.0.0" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "supabase", specifier = ">=2.28.3" },
     { name = "uvicorn", specifier = ">=0.42.0" },
 ]

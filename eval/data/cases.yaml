@@ -1,0 +1,100 @@
+cases:
+  - name: "A_001"
+    inputs:
+      text: "100g Haferflocken"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 372
+        carbs_g: 58.7
+        fat_g: 7.0
+        protein_g: 13.0
+      tolerance:
+        kcal: 30
+        carbs_g: 5.0
+        fat_g: 2.0
+        protein_g: 2.0
+      notes: "Raw oats, explicit gram weight, tight tolerance"
+
+  - name: "B_001"
+    inputs:
+      text: "Schnitzel mit Pommes"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "B"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 750
+        carbs_g: 55.0
+        fat_g: 35.0
+        protein_g: 40.0
+      tolerance:
+        kcal: 80
+        carbs_g: 10.0
+        fat_g: 8.0
+        protein_g: 8.0
+      notes: "Typical German restaurant Schnitzel, no quantity specified — portion inference required"
+
+  - name: "C_001"
+    inputs:
+      text: "ein Ei"
+      previous_text: "zwei Eier"
+    expected_output: null
+    metadata:
+      category: "C"
+      expected_route: "infer_agent"
+      ground_truth:
+        kcal: 78
+        carbs_g: 0.6
+        fat_g: 5.3
+        protein_g: 6.3
+      tolerance:
+        kcal: 15
+        carbs_g: 1.0
+        fat_g: 1.5
+        protein_g: 1.5
+      notes: "Edit from 2 eggs to 1 egg — infer_agent should halve previous values"
+
+  - name: "D_001"
+    inputs:
+      text: "Big Mac bei McDonald's"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "D"
+      expected_route: "search_agent"
+      ground_truth:
+        kcal: 550
+        carbs_g: 45.0
+        fat_g: 30.0
+        protein_g: 25.0
+      tolerance:
+        kcal: 30
+        carbs_g: 5.0
+        fat_g: 4.0
+        protein_g: 4.0
+      notes: "Branded fast-food item, official nutritional data available via search"
+
+  - name: "E_001"
+    inputs:
+      text: "Vollkornbrot mit Butter und Käse"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "E"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 320
+        carbs_g: 30.0
+        fat_g: 15.0
+        protein_g: 12.0
+      tolerance:
+        kcal: 50
+        carbs_g: 7.0
+        fat_g: 5.0
+        protein_g: 4.0
+      notes: "Wholemeal bread with butter and cheese, typical German breakfast, portion inference needed"

@@ -1,13 +1,13 @@
 from fastapi import HTTPException
 
-from calories.agents import (
-    classify_note,
+from calories.classify_agent import classify_note
+from calories.food_agents import (
     determine_food_note,
-    estimate_water_note,
     extract_food_note,
     infer_food_note,
     search_food_note,
 )
+from calories.water_agent import estimate_water_note
 from calories.models import (
     FoodNutriResponse,
     ProcessNoteRequest,

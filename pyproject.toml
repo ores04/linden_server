@@ -9,6 +9,7 @@ dependencies = [
     "logfire[fastapi]>=4.31.0",
     "openai>=2.30.0",
     "pydantic-ai-slim[openrouter]>=1.78.0",
+    "pydantic-evals[logfire]>=1.78.0",
     "supabase>=2.28.3",
     "uvicorn>=0.42.0",
 ]

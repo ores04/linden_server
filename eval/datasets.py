@@ -11,17 +11,25 @@ from pydantic_evals import Case, Dataset
 from eval.evaluators import MacroAccuracyEvaluator, PortionInferenceEvaluator, RoutingEvaluator
 from eval.models import CaseMetadata, FoodLogInput, FoodLogOutput
 
-_CASES_PATH = Path(__file__).parent / "data" / "cases.yaml"
+_DATA_DIR = Path(__file__).parent / "data"
+_CATEGORY_FILES = ["cases_a", "cases_b", "cases_c", "cases_d", "cases_e", "cases_f"]
 
 # Categories where portion inference is relevant (no explicit weight in input)
 _PORTION_INFERENCE_CATEGORIES = {"A", "B", "E"}
 
 
-def build_dataset() -> Dataset[FoodLogInput, FoodLogOutput, CaseMetadata]:
-    raw = yaml.safe_load(_CASES_PATH.read_text(encoding="utf-8"))
+def _load_raw_cases() -> list[dict]:
+    raw_cases: list[dict] = []
+    for stem in _CATEGORY_FILES:
+        path = _DATA_DIR / f"{stem}.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw_cases.extend(data.get("cases") or [])
+    return raw_cases
 
+
+def build_dataset() -> Dataset[FoodLogInput, FoodLogOutput, CaseMetadata]:
     cases: list[Case[FoodLogInput, FoodLogOutput, CaseMetadata]] = []
-    for i, raw_case in enumerate(raw["cases"]):
+    for i, raw_case in enumerate(_load_raw_cases()):
         name = raw_case.get("name") or f"case_{i}"
         try:
             inputs = FoodLogInput.model_validate(raw_case["inputs"])

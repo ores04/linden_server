@@ -1,0 +1,20 @@
+cases:
+  - name: "A_001"
+    inputs:
+      text: "100g Haferflocken"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 372
+        carbs_g: 58.7
+        fat_g: 7.0
+        protein_g: 13.0
+      tolerance:
+        kcal: 30
+        carbs_g: 5.0
+        fat_g: 2.0
+        protein_g: 2.0
+      notes: "Raw oats, explicit gram weight, tight tolerance"

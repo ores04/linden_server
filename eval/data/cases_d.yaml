@@ -1,0 +1,20 @@
+cases:
+  - name: "D_001"
+    inputs:
+      text: "Big Mac bei McDonald's"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "D"
+      expected_route: "search_agent"
+      ground_truth:
+        kcal: 550
+        carbs_g: 45.0
+        fat_g: 30.0
+        protein_g: 25.0
+      tolerance:
+        kcal: 30
+        carbs_g: 5.0
+        fat_g: 4.0
+        protein_g: 4.0
+      notes: "Branded fast-food item, official nutritional data available via search"

@@ -1,0 +1,20 @@
+cases:
+  - name: "B_001"
+    inputs:
+      text: "Schnitzel mit Pommes"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "B"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 750
+        carbs_g: 55.0
+        fat_g: 35.0
+        protein_g: 40.0
+      tolerance:
+        kcal: 80
+        carbs_g: 10.0
+        fat_g: 8.0
+        protein_g: 8.0
+      notes: "Typical German restaurant Schnitzel, no quantity specified — portion inference required"

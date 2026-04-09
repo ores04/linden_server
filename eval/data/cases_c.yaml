@@ -1,0 +1,20 @@
+cases:
+  - name: "C_001"
+    inputs:
+      text: "ein Ei"
+      previous_text: "zwei Eier"
+    expected_output: null
+    metadata:
+      category: "C"
+      expected_route: "infer_agent"
+      ground_truth:
+        kcal: 78
+        carbs_g: 0.6
+        fat_g: 5.3
+        protein_g: 6.3
+      tolerance:
+        kcal: 15
+        carbs_g: 1.0
+        fat_g: 1.5
+        protein_g: 1.5
+      notes: "Edit from 2 eggs to 1 egg — infer_agent should halve previous values"

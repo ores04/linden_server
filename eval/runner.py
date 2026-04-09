@@ -12,6 +12,14 @@ import asyncio
 import json
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from pydantic_evals.evaluators.llm_as_a_judge import set_default_judge_model
+
+set_default_judge_model("openrouter:google/gemini-3-flash-preview")
+
 from eval.datasets import build_dataset, per_category_report
 from eval.models import FoodLogInput, FoodLogOutput
 from eval.pipeline_stub import run_food_pipeline  # swap for real pipeline
@@ -38,8 +46,8 @@ async def main() -> None:
         matched = next((c for c in dataset.cases if c.name == case_report.name), None)
         if matched and matched.metadata:
             row["category"] = matched.metadata.category
-        for score in case_report.scores:
-            row[score.name] = score.value
+        for score_name, score in case_report.scores.items():
+            row[score_name] = score.value
         results.append(row)
 
     per_category_report(results)

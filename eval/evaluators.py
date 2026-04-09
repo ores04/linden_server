@@ -89,7 +89,7 @@ class PortionInferenceEvaluator(Evaluator[FoodLogInput, FoodLogOutput, CaseMetad
     did not specify an explicit quantity.
     """
 
-    model: str = "openai:gpt-4o-mini"
+    model: str = "openrouter:google/gemini-2.0-flash-001"
 
     async def evaluate(
         self, ctx: EvaluatorContext[FoodLogInput, FoodLogOutput, CaseMetadata]

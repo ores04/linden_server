@@ -1,0 +1,55 @@
+[
+  {
+    "name": "A_001",
+    "category": "A",
+    "portion_inference": 1.0,
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "B_001",
+    "category": "B",
+    "portion_inference": 1.0,
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "C_001",
+    "category": "C",
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "D_001",
+    "category": "D",
+    "macro_accuracy": 0.7104166666666667,
+    "kcal_score": 0.16666666666666663,
+    "carbs_score": 0.8,
+    "fat_score": 0.875,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "E_001",
+    "category": "E",
+    "portion_inference": 1.0,
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  }
+]

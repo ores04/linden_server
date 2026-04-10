@@ -3,6 +3,7 @@ import logging
 import math
 import os
 
+import logfire
 from dotenv import load_dotenv
 from supabase import create_client
 
@@ -16,7 +17,6 @@ _supabase_admin = create_client(
 # (major, activity_description) -> (met_value, embedding | None)
 _met_cache: dict[tuple[str, str], tuple[float, list[float] | None]] = {}
 
-_log = logging.getLogger(__name__)
 
 
 async def _ensure_cache_loaded() -> None:
@@ -41,6 +41,8 @@ async def _ensure_cache_loaded() -> None:
 
 async def ensure_embeddings_backfilled() -> None:
     """Compute and persist embeddings for any MET_CONSTS rows that lack them."""
+    logfire.info("Embeddings backfilled")
+
     await _ensure_cache_loaded()
 
     missing = [
@@ -51,7 +53,7 @@ async def ensure_embeddings_backfilled() -> None:
     if not missing:
         return
 
-    _log.info("Computing embeddings for %d MET rows", len(missing))
+    logfire.info("Computing embeddings for %d MET rows" + str(len(missing)))
 
     from openrouter import router_client
 
@@ -72,6 +74,7 @@ async def ensure_embeddings_backfilled() -> None:
                     .eq("activity_description", d)
                     .execute()
             )
+
 
 
 def _cosine_sim(a: list[float], b: list[float]) -> float:
@@ -100,4 +103,6 @@ async def get_closest_met_value(major: str, description: str) -> tuple[str, floa
         if sim > best_sim:
             best_sim, best_desc, best_met = sim, desc, met_val
 
+    print("Best met value: ", best_met)
+    print("Best description: ", best_desc)
     return best_desc, best_met

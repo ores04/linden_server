@@ -1,5 +1,6 @@
 import os
 
+import openai
 from dotenv import load_dotenv
 from posthog.ai.openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
@@ -26,6 +27,10 @@ class OpenRouterClient:
             api_key=OPENROUTER_API_KEY,
             base_url="https://openrouter.ai/api/v1",
             posthog_client=posthog,
+        )
+        self._embed_client = openai.AsyncOpenAI(
+            api_key=OPENROUTER_API_KEY,
+            base_url="https://openrouter.ai/api/v1",
         )
 
     async def chat(
@@ -66,7 +71,7 @@ class OpenRouterClient:
         return await self.chat(PERPLEXITY_SONAR, messages)
 
     async def embed(self, texts: list[str], model: str = "openai/text-embedding-3-small") -> list[list[float]]:
-        response = await self._client.embeddings.create(model=model, input=texts)
+        response = await self._embed_client.embeddings.create(model=model, input=texts)
         return [item.embedding for item in response.data]
 
 

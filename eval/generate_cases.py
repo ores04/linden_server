@@ -57,6 +57,8 @@ DEFAULT_TARGET_COUNTS: dict[str, int] = {
 # Sample ~25% more than target to allow for discards
 _BUFFER_FACTOR = 1.25
 _MAX_CONCURRENT = 5
+# Max re-prompts when a category is full before giving up on a record
+_MAX_RETRIES = 3
 
 # Pattern for detecting explicit quantity/unit references in meal descriptions
 _QTY_PATTERN = re.compile(
@@ -149,14 +151,17 @@ async def adapt_case(
     category_hint: str,
     name: str,
     client: Any,
+    redirect: bool = False,
 ) -> AdaptedCase:
     """Call the LLM to adapt one NutriBench record and return an AdaptedCase.
 
     `client` is a pydantic-ai Agent[None, LLMAdaptResult].
     `name` is a provisional placeholder — callers reassign it after all results
     are collected and sorted by LLM-assigned category.
+    `redirect` signals that this is a retry after a full-category overflow; the
+    prompt will tell the LLM it may deviate freely from the original record.
     """
-    user_prompt = get_user_prompt(record, category_hint)
+    user_prompt = get_user_prompt(record, category_hint, redirect=redirect)
     result = await client.run(user_prompt)
     llm: LLMAdaptResult = result.output
 
@@ -323,26 +328,92 @@ async def run(
 
     new_cases: list[AdaptedCase] = []
     errors: list[str] = []
+    redirects: list[str] = []
     lock = anyio.Lock()
     semaphore = anyio.Semaphore(_MAX_CONCURRENT)
 
+    # Per-category accepted counts, seeded from existing cases so caps account
+    # for any cases already written in a previous (resumed) run.
+    category_counts: dict[str, int] = {
+        cat: existing_count_per_cat.get(cat, 0) for cat in target_counts
+    }
+
     async def process_one(record: dict, cat_hint: str, idx: int) -> None:
         source_snippet = record["meal_description"][:50]
+        current_hint = cat_hint
+        is_redirect = False
+
         async with semaphore:
-            try:
-                case = await adapt_case(record, cat_hint, f"_pending_{idx}", agent)
-                async with lock:
-                    new_cases.append(case)
-                    total_done = len(new_cases) + len(errors)
-                    print(
-                        f"  [{total_done:3d}/{len(tasks_to_process)}] "
-                        f"hint={cat_hint} → cat={case.metadata.category} | "
-                        f"{case.inputs.text[:60]}"
+            for attempt in range(_MAX_RETRIES):
+                try:
+                    case = await adapt_case(
+                        record, current_hint, f"_pending_{idx}", agent, redirect=is_redirect
                     )
-            except Exception as exc:
-                logger.error("Case #%d (%s, %r): %s", idx, cat_hint, source_snippet, exc)
+                except Exception as exc:
+                    logger.error(
+                        "Case #%d (%s, %r) attempt %d: %s",
+                        idx, current_hint, source_snippet, attempt + 1, exc,
+                    )
+                    async with lock:
+                        errors.append(f"#{idx} {current_hint}: {exc}")
+                    return
+
                 async with lock:
-                    errors.append(f"#{idx} {cat_hint}: {exc}")
+                    assigned = case.metadata.category
+                    cap = target_counts.get(assigned, 0)
+
+                    if category_counts.get(assigned, 0) < cap:
+                        # Category has room — accept
+                        category_counts[assigned] = category_counts.get(assigned, 0) + 1
+                        new_cases.append(case)
+                        total_done = len(new_cases) + len(errors)
+                        tag = f"REDIR×{attempt}" if attempt > 0 else "OK"
+                        print(
+                            f"  [{total_done:3d}/{len(tasks_to_process)}] "
+                            f"[{tag}] hint={cat_hint} → cat={assigned} | "
+                            f"{case.inputs.text[:60]}"
+                        )
+                        return
+
+                    # Category is full — find the neediest unfull category
+                    unfull = sorted(
+                        [c for c in target_counts if category_counts.get(c, 0) < target_counts[c]],
+                        key=lambda c: target_counts[c] - category_counts.get(c, 0),
+                        reverse=True,
+                    )
+
+                    if not unfull:
+                        # Every category is at or above target — accept as overshoot
+                        new_cases.append(case)
+                        total_done = len(new_cases) + len(errors)
+                        print(
+                            f"  [{total_done:3d}/{len(tasks_to_process)}] "
+                            f"[OVER] hint={cat_hint} → cat={assigned} | "
+                            f"{case.inputs.text[:60]}"
+                        )
+                        return
+
+                    new_hint = unfull[0]
+                    redirects.append(
+                        f"#{idx}: {assigned} full (attempt {attempt + 1}/{_MAX_RETRIES}) "
+                        f"→ retrying as {new_hint}"
+                    )
+                    print(
+                        f"  [REDIR] #{idx} cat={assigned} full "
+                        f"→ hint={new_hint} (attempt {attempt + 1}/{_MAX_RETRIES})"
+                    )
+                    current_hint = new_hint
+                    is_redirect = True
+                    # loop continues with new hint
+
+            # Exhausted all retries without finding a category with room
+            async with lock:
+                errors.append(
+                    f"#{idx} {cat_hint}: exhausted {_MAX_RETRIES} redirect attempts"
+                )
+            logger.warning(
+                "Case #%d (%r): gave up after %d redirect attempts", idx, source_snippet, _MAX_RETRIES
+            )
 
     print(
         f"\nProcessing {len(tasks_to_process)} case(s) "
@@ -362,22 +433,22 @@ async def run(
             stream = StringIO()
             y.dump({"case": _case_to_dict(c)}, stream)
             print(stream.getvalue())
-        print("(dry-run: no file written)")
-    else:
-        all_dicts = list(existing_raw) + [_case_to_dict(c) for c in named_new]
-        y = _make_yaml()
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, "w", encoding="utf-8") as f:
-            y.dump({"cases": all_dicts}, f)
-        print(f"\nWrote {len(all_dicts)} case(s) to {output_path}")
 
-    _print_summary(new_cases, target_counts, errors)
+    all_dicts = list(existing_raw) + [_case_to_dict(c) for c in named_new]
+    y = _make_yaml()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        y.dump({"cases": all_dicts}, f)
+    print(f"\nWrote {len(all_dicts)} case(s) to {output_path}")
+
+    _print_summary(new_cases, target_counts, errors, redirects)
 
 
 def _print_summary(
     new_cases: list[AdaptedCase],
     target_counts: dict[str, int],
     errors: list[str],
+    redirects: list[str] | None = None,
 ) -> None:
     by_cat: dict[str, int] = defaultdict(int)
     for c in new_cases:
@@ -395,6 +466,10 @@ def _print_summary(
     total_gen = sum(by_cat.values())
     total_tgt = sum(target_counts.values())
     print(f"{'Total':<10} {total_gen:>10} {total_tgt:>10}")
+    if redirects:
+        print(f"\n  {len(redirects)} redirect(s):")
+        for r in redirects:
+            print(f"    - {r}")
     if errors:
         print(f"\n  {len(errors)} error(s):")
         for e in errors:
@@ -432,7 +507,7 @@ def main() -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Process 5 cases and print results without writing the output file",
+        help="Process 5 cases, print results, and write them to the output file",
     )
     parser.add_argument(
         "--resume",

@@ -3,12 +3,21 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import logfire
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from calories.router import router as calories_router
+from calories.workout.constants import ensure_embeddings_backfilled
 from revenuecat.router import router as revenuecat_router
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await ensure_embeddings_backfilled()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 logfire.configure()
 logfire.instrument_fastapi(app)

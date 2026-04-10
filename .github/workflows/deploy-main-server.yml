@@ -1,0 +1,40 @@
+name: Deploy Main Server to DigitalOcean Registry
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**"
+  workflow_dispatch:
+
+env:
+  IMAGE_BASE: registry.digitalocean.com/${{ vars.DOCR_REGISTRY_NAME }}/linden-server
+
+jobs:
+  build_and_push:
+    runs-on: ubuntu-latest
+    environment: digitalocean
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Log in to DigitalOcean Container Registry
+        run: doctl registry login --expiry-seconds 1200
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t ${{ env.IMAGE_BASE }}:${{ github.sha }} \
+            -t ${{ env.IMAGE_BASE }}:latest \
+            .
+
+      - name: Push image to DigitalOcean Container Registry
+        run: |
+          docker push ${{ env.IMAGE_BASE }}:${{ github.sha }}
+          docker push ${{ env.IMAGE_BASE }}:latest

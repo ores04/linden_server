@@ -202,9 +202,15 @@ _TEMPLATES: dict[str, str] = {
 }
 
 
-def get_user_prompt(record: dict, category_hint: str) -> str:
+_REDIRECT_PREAMBLE = """NOTE — this is a redirect call. The original meal description below is provided only as loose inspiration for the food type and meal occasion. You are NOT required to translate or adapt it faithfully. Feel free to invent a plausible, realistic German food log entry that fits the category rules, drawing on the original only as a thematic starting point (e.g. "it was a breakfast with grains and dairy" → feel free to use Müsli, Quark, Brötchen, or anything fitting).
+
+"""
+
+
+def get_user_prompt(record: dict, category_hint: str, redirect: bool = False) -> str:
     template = _TEMPLATES.get(category_hint, _TEMPLATE_B)
-    return template.format(
+    preamble = _REDIRECT_PREAMBLE if redirect else ""
+    return preamble + template.format(
         meal_description=record.get("meal_description", ""),
         energy=record.get("energy") if record.get("energy") is not None else "unknown",
         country=record.get("country", "USA"),

@@ -1,32 +1,103 @@
 import asyncio
+import logging
+import math
+import os
 
-from db import supabase
+from dotenv import load_dotenv
+from supabase import create_client
 
-# Populated on first call to get_met_value; never cleared (MET table is static data).
-_met_cache: dict[tuple[str, str], float] = {}
+load_dotenv()
+
+_supabase_admin = create_client(
+    os.getenv("SUPABASE_URL"),
+    os.getenv("SUPABASE_SERVICE_ROLE_KEY"),
+)
+
+# (major, activity_description) -> (met_value, embedding | None)
+_met_cache: dict[tuple[str, str], tuple[float, list[float] | None]] = {}
+
+_log = logging.getLogger(__name__)
 
 
-async def get_met_value(activity: str, intensity: str) -> float:
-    """
-    Return the MET value for the given (activity, intensity) pair.
-
-    On the first call the full MET_CONSTS table is fetched from Supabase via
-    asyncio.to_thread (the supabase client is synchronous). All subsequent calls
-    are served from the module-level _met_cache dict without touching the database.
-
-    Raises ValueError if the (activity, intensity) combination is not found.
-    """
+async def _ensure_cache_loaded() -> None:
     if not _met_cache:
         response = await asyncio.to_thread(
-            lambda: supabase.table("MET_CONSTS").select("*").execute()
+            lambda: _supabase_admin.schema("linden_public")
+                .table("MET_CONSTS")
+                .select("major, activity_description, met_value, embedding")
+                .limit(10000)
+                .execute()
         )
         for row in response.data:
-            _met_cache[(row["activity"], row["intensity"])] = float(row["met_value"])
+            emb = row["embedding"]
+            # pgvector returns vectors as "[0.1,0.2,...]" strings
+            if isinstance(emb, str):
+                emb = [float(x) for x in emb.strip("[]").split(",")]
+            _met_cache[(row["major"], row["activity_description"])] = (
+                float(row["met_value"]),
+                emb,
+            )
 
-    key = (activity, intensity)
-    if key not in _met_cache:
-        raise ValueError(
-            f"No MET value found for activity={activity!r}, intensity={intensity!r}. "
-            f"Available combinations: {sorted(_met_cache.keys())}"
-        )
-    return _met_cache[key]
+
+async def ensure_embeddings_backfilled() -> None:
+    """Compute and persist embeddings for any MET_CONSTS rows that lack them."""
+    await _ensure_cache_loaded()
+
+    missing = [
+        (major, desc)
+        for (major, desc), (_, emb) in _met_cache.items()
+        if emb is None
+    ]
+    if not missing:
+        return
+
+    _log.info("Computing embeddings for %d MET rows", len(missing))
+
+    from openrouter import router_client
+
+    batch_size = 100
+    for i in range(0, len(missing), batch_size):
+        batch = missing[i : i + batch_size]
+        texts = [desc for _, desc in batch]
+        embeddings = await router_client.embed(texts)
+        for (major, desc), emb in zip(batch, embeddings):
+            met_val, _ = _met_cache[(major, desc)]
+            _met_cache[(major, desc)] = (met_val, emb)
+            await asyncio.to_thread(
+                lambda m=major, d=desc, e=emb: _supabase_admin
+                    .schema("linden_public")
+                    .table("MET_CONSTS")
+                    .update({"embedding": e})
+                    .eq("major", m)
+                    .eq("activity_description", d)
+                    .execute()
+            )
+
+
+def _cosine_sim(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    return dot / (norm_a * norm_b + 1e-9)
+
+
+async def get_closest_met_value(major: str, description: str) -> tuple[str, float]:
+    """
+    Return the (matched_description, met_value) for the entry under `major` whose
+    activity_description is closest to `description` using cosine similarity on embeddings.
+    """
+    await _ensure_cache_loaded()
+
+    from openrouter import router_client
+
+    query_emb = (await router_client.embed([description]))[0]
+
+    best_desc, best_met, best_sim = "", 0.0, -1.0
+    for (m, desc), (met_val, emb) in _met_cache.items():
+        if m != major or emb is None:
+            continue
+        sim = _cosine_sim(query_emb, emb)
+        if sim > best_sim:
+            best_sim, best_desc, best_met = sim, desc, met_val
+
+    return best_desc, best_met

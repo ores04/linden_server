@@ -3,11 +3,12 @@ from typing import Literal, cast
 
 from fastapi import HTTPException
 from pydantic_ai import Agent, RunContext
-from pydantic_ai.exceptions import ModelRetry, UserError
+from pydantic_ai.exceptions import UserError
 
 from calories.models import WorkoutNutriResponse
-from calories.workout.constants import get_met_value
+from calories.workout.constants import get_closest_met_value
 from calories.workout.models import (
+    CalorieAndRecovery,
     CalorieEstimate,
     ParsedExercise,
     RecoveryDelta,
@@ -66,9 +67,8 @@ def _workout_system_prompt(ctx: RunContext[WorkoutDeps]) -> str:
         "3. Tool priority (use the first applicable):\n"
         "   a. avg_hr is present → calculate_hr_calories\n"
         "   b. sets + reps + load_kg are all present and activity is weight_training → calculate_volume_calories\n"
-        "   c. duration_minutes is present → calculate_met_calories\n"
-        "4. Always call calculate_recovery_macros after the calorie tool, using the midpoint "
-        "of kcal_min and kcal_max as kcal_burned.\n"
+        "   c. duration_minutes is present → calculate_met_calories_running (running) or calculate_met_calories (other)\n"
+        "4. Each calorie tool returns both calories and recovery macros — no separate recovery tool call needed.\n"
         "5. Always tell the user which calculation method was used and why.\n"
         "6. Report calories as a range (kcal_min–kcal_max). Never give a single point value.\n"
         "7. Recovery output: protein and carbs only — do not mention fat.\n\n"
@@ -76,43 +76,99 @@ def _workout_system_prompt(ctx: RunContext[WorkoutDeps]) -> str:
     )
 
 
+# ── Recovery helper (plain function, not a tool) ───────────────────────────────
+
+def _compute_recovery(
+    modality: Literal["cardio", "resistance"],
+    kcal_burned: int,
+    weight: float,
+) -> RecoveryDelta:
+    if modality == "cardio":
+        carbs_g = round(kcal_burned * 0.05 / 5) * 5
+        protein_g = round(weight * 0.2 / 5) * 5
+        reasoning = (
+            f"Cardio profile: replenish glycogen with ~{carbs_g} g carbs "
+            f"and support muscle repair with ~{protein_g} g protein."
+        )
+    else:
+        protein_g = round(weight * 0.4 / 5) * 5
+        carbs_g = round(kcal_burned * 0.03 / 5) * 5
+        reasoning = (
+            f"Resistance profile: prioritise muscle protein synthesis with "
+            f"~{protein_g} g protein and restore glycogen with ~{carbs_g} g carbs."
+        )
+    return RecoveryDelta(protein_g=protein_g, carbs_g=carbs_g, reasoning=reasoning)
+
+
 # ── Tools ──────────────────────────────────────────────────────────────────────
 
 @_workout_agent.tool
-async def calculate_met_calories(
+async def calculate_met_calories_running(
     ctx: RunContext[WorkoutDeps],
-    activity: str,
-    intensity: str,
     duration_minutes: float,
+    activity_description: str,
     user_weight_kg: float | None = None,
-) -> CalorieEstimate:
+) -> CalorieAndRecovery:
     """
-    Estimate calories burned using the MET (metabolic equivalent) method.
+    Estimate calories burned using the MET method for running.
 
     Use this tool when avg_hr is unavailable and only duration is known.
-    activity must be 'running' or 'weight_training'.
-    intensity must match a row in the MET_CONSTS table — e.g. 'zone1'–'zone5'
-    for running, or 'low'/'moderate'/'high' for weight_training.
-    Applies EPOC: ×1.06 for running, ×1.12 for weight_training.
-    Confidence is low because MET is a population average.
-    Returns a ±15% calorie range.
+    activity_description should describe the run as precisely as possible
+    (e.g. 'easy zone 2 jog', 'marathon pace', 'uphill intervals at 7mph').
+    The closest matching entry in the MET table will be used automatically.
+    Applies EPOC ×1.06. Confidence is low. Returns a ±15% calorie range.
     """
-    ctx.deps.tools_used.append("calculate_met_calories")
+    ctx.deps.tools_used.append("calculate_met_calories_running")
     weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
 
-    try:
-        met = await get_met_value(activity, intensity)
-    except ValueError as exc:
-        raise ModelRetry(str(exc)) from exc
+    _, met = await get_closest_met_value("Running", activity_description)
 
-    epoc = 1.06 if activity == "running" else 1.12
-    raw_kcal = met * weight * (duration_minutes / 60.0) * epoc
-
-    return CalorieEstimate(
+    raw_kcal = met * weight * (duration_minutes / 60.0) * 1.06
+    estimate = CalorieEstimate(
         kcal_min=round(raw_kcal * 0.85 / 5) * 5,
         kcal_max=round(raw_kcal * 1.15 / 5) * 5,
         method_used="met",
         confidence="low",
+    )
+    return CalorieAndRecovery(
+        calorie_estimate=estimate,
+        recovery_delta=_compute_recovery("cardio", (estimate.kcal_min + estimate.kcal_max) // 2, weight),
+    )
+
+
+@_workout_agent.tool
+async def calculate_met_calories(
+    ctx: RunContext[WorkoutDeps],
+    met_value: float,
+    duration_minutes: float,
+    modality: Literal["cardio", "resistance"],
+    user_weight_kg: float | None = None,
+) -> CalorieAndRecovery:
+    """
+    Estimate calories burned for any activity using a raw MET value.
+
+    Use this tool when the activity is not running and avg_hr is unavailable.
+    The caller must supply the MET value directly — typical ranges:
+      Light activity (e.g. walking, stretching): 2–4
+      Moderate activity (e.g. cycling, swimming easy): 4–6
+      Vigorous activity (e.g. fast cycling, heavy lifting): 6–10
+      Very vigorous (e.g. competitive sport, hard intervals): 10+
+    modality must be 'cardio' or 'resistance' — used to compute recovery macros.
+    Applies no EPOC multiplier. Confidence is low.
+    Returns a ±15% calorie range plus recovery macros.
+    """
+    ctx.deps.tools_used.append("calculate_met_calories")
+    weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
+    raw_kcal = met_value * weight * (duration_minutes / 60.0)
+    estimate = CalorieEstimate(
+        kcal_min=round(raw_kcal * 0.85 / 5) * 5,
+        kcal_max=round(raw_kcal * 1.15 / 5) * 5,
+        method_used="met",
+        confidence="low",
+    )
+    return CalorieAndRecovery(
+        calorie_estimate=estimate,
+        recovery_delta=_compute_recovery(modality, (estimate.kcal_min + estimate.kcal_max) // 2, weight),
     )
 
 
@@ -125,7 +181,7 @@ async def calculate_volume_calories(
     exercise_name: str,
     user_weight_kg: float | None = None,
     rest_seconds: int = 90,
-) -> CalorieEstimate:
+) -> CalorieAndRecovery:
     """
     Estimate calories burned during resistance training via the volume method.
 
@@ -134,7 +190,7 @@ async def calculate_volume_calories(
     Formula: work_kcal = sets × reps × load_kg × 0.00011 × (body_weight / 70) × 1.12 (EPOC).
     Resting metabolic cost during rest periods is added on top.
     Confidence is medium — more precise than MET for lifting.
-    Returns a ±15% calorie range.
+    Returns a ±15% calorie range plus recovery macros.
     """
     ctx.deps.tools_used.append("calculate_volume_calories")
     weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
@@ -142,12 +198,15 @@ async def calculate_volume_calories(
     work_kcal = sets * reps * load_kg * 0.00011 * (weight / 70.0) * 1.12
     rest_kcal = (rest_seconds * sets / 3600.0) * 1.2 * weight / 60.0
     raw_kcal = work_kcal + rest_kcal
-
-    return CalorieEstimate(
+    estimate = CalorieEstimate(
         kcal_min=round(raw_kcal * 0.85 / 5) * 5,
         kcal_max=round(raw_kcal * 1.15 / 5) * 5,
         method_used="volume",
         confidence="medium",
+    )
+    return CalorieAndRecovery(
+        calorie_estimate=estimate,
+        recovery_delta=_compute_recovery("resistance", (estimate.kcal_min + estimate.kcal_max) // 2, weight),
     )
 
 
@@ -159,7 +218,7 @@ async def calculate_hr_calories(
     user_weight_kg: float | None = None,
     user_age: int | None = None,
     user_sex: Literal["male", "female"] | None = None,
-) -> CalorieEstimate:
+) -> CalorieAndRecovery:
     """
     Estimate calories burned using the Keytel (2005) heart-rate integration formula.
 
@@ -167,7 +226,7 @@ async def calculate_hr_calories(
     the most accurate method. Falls back to deps for weight, age, and sex when not
     provided. When sex is unknown the male and female formulas are averaged.
     Confidence is high because HR directly reflects metabolic intensity.
-    Returns a ±15% calorie range.
+    Returns a ±15% calorie range plus recovery macros.
     """
     ctx.deps.tools_used.append("calculate_hr_calories")
     weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
@@ -187,51 +246,16 @@ async def calculate_hr_calories(
     # Clamp to a physiologically plausible floor (resting + light activity ≈ 3 kcal/min)
     rate = max(rate, 3.0)
     raw_kcal = rate * duration_minutes
-
-    return CalorieEstimate(
+    estimate = CalorieEstimate(
         kcal_min=round(raw_kcal * 0.85 / 5) * 5,
         kcal_max=round(raw_kcal * 1.15 / 5) * 5,
         method_used="hr",
         confidence="high",
     )
-
-
-@_workout_agent.tool
-async def calculate_recovery_macros(
-    ctx: RunContext[WorkoutDeps],
-    modality: Literal["cardio", "resistance"],
-    kcal_burned: int,
-    user_weight_kg: float | None = None,
-) -> RecoveryDelta:
-    """
-    Compute post-workout recovery protein and carbohydrate targets.
-
-    Always call this tool after the calorie calculation tool, passing the midpoint
-    of kcal_min and kcal_max as kcal_burned.
-    Cardio profile:    carbs = kcal × 0.05 g,  protein = body_weight × 0.2 g
-    Resistance profile: protein = body_weight × 0.4 g, carbs = kcal × 0.03 g
-    Both values are rounded to the nearest 5 g.
-    Returns protein and carbs only — fat is excluded.
-    """
-    ctx.deps.tools_used.append("calculate_recovery_macros")
-    weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
-
-    if modality == "cardio":
-        carbs_g = round(kcal_burned * 0.05 / 5) * 5
-        protein_g = round(weight * 0.2 / 5) * 5
-        reasoning = (
-            f"Cardio profile: replenish glycogen with ~{carbs_g} g carbs "
-            f"and support muscle repair with ~{protein_g} g protein."
-        )
-    else:
-        protein_g = round(weight * 0.4 / 5) * 5
-        carbs_g = round(kcal_burned * 0.03 / 5) * 5
-        reasoning = (
-            f"Resistance profile: prioritise muscle protein synthesis with "
-            f"~{protein_g} g protein and restore glycogen with ~{carbs_g} g carbs."
-        )
-
-    return RecoveryDelta(protein_g=protein_g, carbs_g=carbs_g, reasoning=reasoning)
+    return CalorieAndRecovery(
+        calorie_estimate=estimate,
+        recovery_delta=_compute_recovery("cardio", (estimate.kcal_min + estimate.kcal_max) // 2, weight),
+    )
 
 
 # ── Method selector (plain utility, not a tool) ───────────────────────────────

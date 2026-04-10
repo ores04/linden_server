@@ -40,6 +40,11 @@ class ParsedExercise(BaseModel):
     rest_seconds: int | None = None
 
 
+class CalorieAndRecovery(BaseModel):
+    calorie_estimate: CalorieEstimate
+    recovery_delta: RecoveryDelta
+
+
 class WorkoutAgentFinalResponse(BaseModel):
     """Structured output returned by the PydanticAI workout agent after tool use."""
 

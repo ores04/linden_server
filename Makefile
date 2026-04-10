@@ -13,7 +13,7 @@ generate:
 	uv run python -m eval.generate_cases \
 		--input eval/data/nutribench_raw.jsonl \
 		--output eval/data/cases_pending.yaml \
-		--model openrouter:anthropic/claude-sonnet-4-6 \
+		--model openrouter:google/gemini-3.1-pro-preview \
 		--seed 42
 
 generate-dry:

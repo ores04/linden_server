@@ -98,6 +98,7 @@ async def _state_food_determine(ctx: StateContext) -> None:
             carbs=determine.carbs,
             reasoning=determine.reasoning,
             source="direct",
+            components=determine.components,
         )
         ctx.transition_to(ProcessingState.DONE)
     else:

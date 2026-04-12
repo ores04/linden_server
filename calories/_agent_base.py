@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TypeVar, cast
+from typing import Any, TypeVar, cast
 
 from fastapi import HTTPException
 from pydantic_ai import Agent
@@ -31,16 +31,17 @@ def make_agent(model: str, *, output_type: object, name: str, retries: int) -> A
 
 
 async def run_agent(
-    agent: Agent[None, T],
+    agent: Agent[Any, T],
     *,
     step: str,
     model_name: str,
     user_prompt: str,
     instructions: str | None = None,
+    deps: Any = None,
 ) -> T:
     emit(LLMCallEvent(step=step, model=model_name))
     try:
-        result = await agent.run(user_prompt, instructions=instructions)
+        result = await agent.run(user_prompt, instructions=instructions, deps=deps)
     except UserError as exc:
         emit(ErrorEvent(state=step, detail=str(exc)))
         raise HTTPException(status_code=500, detail=f"LLM configuration error — {step}") from exc

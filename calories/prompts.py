@@ -53,7 +53,13 @@ _DETERMINE_SYSTEM: dict[str, str] = {
         "- protein/fat/carbs: Gramm, Dezimalzahlen möglich\n"
         "- search_query: ein knapper Suchbegriff wenn eine Suche nötig ist "
         "(z. B. \"McDonald's Big Mac Kalorien\"), sonst null\n"
-        "- reasoning: ein Satz"
+        "- reasoning: ein Satz\n\n"
+        "Tool: multiple_clearly_defined_foods\n"
+        "- Verwende dieses Tool wenn die Eingabe zwei oder mehr KLAR DEFINIERTE Lebensmittel "
+        "mit expliziten Mengen enthält (z. B. '100g Haferflocken und 1 Banane', '2 Eier und 50g Käse').\n"
+        "- Nicht verwenden bei einzelnen Lebensmitteln, unklaren Gerichten oder Restaurant-Mahlzeiten.\n"
+        "- Nach der Tool-Rückgabe: can_determine=true setzen, calories/protein/fat/carbs mit den "
+        "Gesamtwerten aus dem Tool-Ergebnis befüllen, reasoning auf per_item_summary setzen, search_query=null."
     ),
     "en": (
         "You are a nutrition assistant. Determine whether you can calculate the "
@@ -67,7 +73,13 @@ _DETERMINE_SYSTEM: dict[str, str] = {
         "- protein/fat/carbs are grams and may be decimals\n"
         "- search_query: a concise search string if a search is needed "
         "(e.g. \"McDonald's Big Mac calories\"), otherwise null\n"
-        "- reasoning: one sentence"
+        "- reasoning: one sentence\n\n"
+        "Tool: multiple_clearly_defined_foods\n"
+        "- Use this tool when the input lists two or more CLEARLY DEFINED individual food items "
+        "with explicit quantities (e.g. '100g oats and 1 banana', '2 eggs and 50g cheese').\n"
+        "- Do NOT use it for single items, vague dishes, or restaurant meals.\n"
+        "- After the tool returns: set can_determine=true, populate calories/protein/fat/carbs "
+        "with the totals, set reasoning to per_item_summary, search_query=null."
     ),
 }
 

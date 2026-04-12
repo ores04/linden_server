@@ -12,6 +12,16 @@ class ProcessNoteRequest(BaseModel):
     user_height_cm: float | None = None
 
 
+class FoodComponent(BaseModel):
+    """Per-food-item breakdown produced by the multiple_clearly_defined_foods tool."""
+    item: str
+    calories: int
+    protein: float
+    fat: float
+    carbs: float
+    reasoning: str
+
+
 class FoodNutriResponse(BaseModel):
     type: Literal["food"] = "food"
     calories: int
@@ -20,6 +30,7 @@ class FoodNutriResponse(BaseModel):
     carbs: float
     reasoning: str
     source: Literal["direct", "inferred", "search"]
+    components: list[FoodComponent] | None = None
 
 
 class WorkoutNutriResponse(BaseModel):
@@ -83,6 +94,7 @@ class DetermineCaloriesResponse(BaseModel):
     carbs: float | None
     reasoning: str
     search_query: str | None
+    components: list[FoodComponent] | None = None
 
 
 class ExtractCaloriesResponse(BaseModel):
@@ -92,3 +104,12 @@ class ExtractCaloriesResponse(BaseModel):
     fat: float
     carbs: float
     reasoning: str
+
+
+class _MultiFoodToolResult(BaseModel):
+    """Internal: returned to the LLM after the multi-food tool runs."""
+    total_calories: int
+    total_protein: float
+    total_fat: float
+    total_carbs: float
+    per_item_summary: str

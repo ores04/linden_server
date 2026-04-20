@@ -22,7 +22,8 @@ async def verify_revenuecat_webhook(request: Request) -> dict:
         )
 
     authorization = request.headers.get("Authorization")
-    if not authorization or authorization != _WEBHOOK_SECRET:
+    token = authorization.removeprefix("Bearer ") if authorization else None
+    if not token or token != _WEBHOOK_SECRET:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing RevenueCat webhook authorization",

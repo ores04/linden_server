@@ -1,7 +1,8 @@
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from calorie_estimation_utils import compute_bmr
 
@@ -222,175 +223,214 @@ async def process_calories(req: ProcessCaloriesRequest) -> ProcessCaloriesRespon
     )
 
 
-@router.post("/estimate-calories-cold", response_model=EstimateCaloriesColdResponse)
-async def estimate_calories_cold(req: EstimateCaloriesColdRequest) -> EstimateCaloriesColdResponse:
-    profile = req.profile
-    notes: list[str] = []
+# ── /calculate-onboarding-targets ────────────────────────────────────────────
 
-    bmr, bmr_formula = compute_bmr(
-        sex=profile.sex,
-        age=profile.age,
-        height_cm=profile.height_cm,
-        weight_kg=profile.weight_kg,
-        body_fat_pct=profile.body_fat_pct,
-    )
+_ACTIVITY_MULTIPLIERS: dict[str, float] = {
+    "sedentary": 0.15,
+    "lightly_active": 0.20,
+    "moderately_active": 0.25,
+    "very_active": 0.35,
+    "extra_active": 0.45,
+}
 
-    base_neat = _BASE_NEAT[profile.training_level]
-    neat = base_neat * _SPORT_NEAT_MOD[profile.sport]
-    tef = bmr * 0.10
-    non_activity_expenditure = bmr + neat + tef
+_ONBOARDING_SPORT_MODIFIERS: dict[str, float] = {
+    "running": 1.10,
+    "cycling": 1.05,
+    "swimming": 1.10,
+    "strength": 0.95,
+    "team": 1.05,
+    "mixed": 1.10,
+}
 
-    estimated_activity_kcal: float | None = None
-    session_out: ColdSessionEstimate | None = None
-    method_used: Literal["karvonen", "hr-formula", "met-fallback"] | None = None
+_BASE_KCAL_PER_HOUR: dict[str, dict[str, int]] = {
+    "running":  {"recreational": 500, "amateur": 600, "competitive": 700, "elite": 800},
+    "cycling":  {"recreational": 450, "amateur": 550, "competitive": 650, "elite": 750},
+    "swimming": {"recreational": 500, "amateur": 600, "competitive": 700, "elite": 800},
+    "strength": {"recreational": 300, "amateur": 380, "competitive": 450, "elite": 520},
+    "team":     {"recreational": 450, "amateur": 530, "competitive": 620, "elite": 700},
+    "mixed":    {"recreational": 420, "amateur": 520, "competitive": 620, "elite": 720},
+}
 
-    if req.session is not None:
-        session = req.session
-        if session.type == "strength":
-            if not session.exercises:
-                raise HTTPException(
-                    status_code=422,
-                    detail="session.exercises is required when session.type is 'strength'",
-                )
+_SWEAT_MODIFIERS: dict[str, float] = {
+    "low": 0.75,
+    "moderate": 1.00,
+    "heavy": 1.50,
+    "very_heavy": 2.00,
+}
 
-            time_under_tension = 0.0
-            session_load = 0.0
-            for exercise in session.exercises:
-                time_under_tension += exercise.sets * exercise.reps * exercise.rep_duration_s
-                session_load += exercise.sets * exercise.reps * exercise.weight_kg
 
-            rest_time_s = max(0.0, (session.total_duration_min * 60) - time_under_tension)
-            kcal_session = (time_under_tension * K_ACTIVE) + (rest_time_s * K_REST)
-            intensity_score = session_load / (profile.weight_kg * session.total_duration_min)
-            if intensity_score > 1.5:
-                epoc_kcal = 200.0
-            elif intensity_score > 0.8:
-                epoc_kcal = 100.0
-            else:
-                epoc_kcal = 50.0
+class OnboardingTargetsRequest(BaseModel):
+    sex: Literal["male", "female", "other"]
+    date_of_birth: date
+    height_cm: float = Field(gt=0)
+    weight_kg: float = Field(gt=0)
+    body_fat_pct: float | None = None
+    goal: Literal["lose", "maintain", "gain"]
+    weekly_goal_kg: float = Field(gt=0)
+    activity_level: Literal["sedentary", "lightly_active", "moderately_active", "very_active", "extra_active"]
+    sport: Literal["running", "cycling", "swimming", "strength", "team", "mixed"] | None = None
+    training_level: Literal["recreational", "amateur", "competitive", "elite"] | None = None
+    training_days_per_week: int | None = Field(default=None, ge=1, le=7)
+    sweat_level: Literal["low", "moderate", "heavy", "very_heavy"]
+    resting_hr: int | None = None
+    vo2max: float | None = None
 
-            estimated_activity_kcal = kcal_session + epoc_kcal
-            method_used = "met-fallback"
-            session_out = ColdSessionEstimate(
-                type="strength",
-                kcal_total=_r2(estimated_activity_kcal),
-                epoc_kcal=_r2(epoc_kcal),
-                intensity_score=_r2(intensity_score),
-                method_used=method_used,
-            )
-        else:
-            if session.cardio is None:
-                raise HTTPException(
-                    status_code=422,
-                    detail="session.cardio is required when session.type is 'cardio'",
-                )
+    @model_validator(mode="after")
+    def _validate_age(self) -> "OnboardingTargetsRequest":
+        age = int((date.today() - self.date_of_birth).days / 365.25)
+        if age < 15:
+            raise ValueError("Age derived from date_of_birth must be at least 15.")
+        if age > 80:
+            raise ValueError("Age derived from date_of_birth must be at most 80.")
+        return self
 
-            avg_hr = session.cardio.avg_hr
-            distance_km = session.cardio.distance_km
 
-            if avg_hr is not None and profile.resting_hr is not None:
-                hr_max_est = 220 - profile.age
-                max_reserve = hr_max_est - profile.resting_hr
-                if max_reserve <= 0:
-                    raise HTTPException(
-                        status_code=422,
-                        detail="Invalid heart-rate inputs: resting_hr must be below estimated HR max",
-                    )
-                hr_reserve = avg_hr - profile.resting_hr
-                intensity_pct = max(0.0, min(1.0, hr_reserve / max_reserve))
+class _MacroTargets(BaseModel):
+    protein_g: float
+    fat_g: float
+    carb_g: float
 
-                if profile.vo2max is not None:
-                    vo2_session = profile.vo2max * intensity_pct
-                else:
-                    vo2max_est = 15 * (hr_max_est / profile.resting_hr)
-                    vo2_session = vo2max_est * intensity_pct
 
-                estimated_activity_kcal = (
-                    vo2_session * (profile.weight_kg / 1000.0) * session.total_duration_min * 5
-                )
-                method_used = "karvonen"
-            elif avg_hr is not None:
-                if profile.sex == "male":
-                    estimated_activity_kcal = (
-                        (
-                            (profile.age * 0.2017)
-                            + (profile.weight_kg * 0.09036)
-                            + (avg_hr * 0.6309)
-                            - 55.0969
-                        )
-                        * session.total_duration_min
-                        / 4.184
-                    )
-                else:
-                    estimated_activity_kcal = (
-                        (
-                            (profile.age * 0.1695)
-                            + (profile.weight_kg * 0.074)
-                            + (avg_hr * 0.4472)
-                            - 20.4022
-                        )
-                        * session.total_duration_min
-                        / 4.184
-                    )
-                method_used = "hr-formula"
-            elif distance_km is not None:
-                met = _SPORT_MET[profile.sport]
-                estimated_activity_kcal = met * profile.weight_kg * (session.total_duration_min / 60.0)
-                method_used = "met-fallback"
-                notes.append("No HR data provided - MET fallback used, expect around +/-25% error.")
-            else:
-                estimated_activity_kcal = None
-                notes.append("Cardio session is missing HR and distance data - add avg_hr or distance_km for activity estimation.")
+class OnboardingTargetsResponse(BaseModel):
+    bmr: float
+    bmr_formula: Literal["katch-mccardle", "mifflin-st-jeor"]
+    neat: float
+    tef: float
+    daily_activity_kcal: float
+    tdee: float
+    intake_target: float
+    goal: Literal["lose", "maintain", "gain"]
+    weekly_goal_kg: float
+    deficit_kcal: float | None
+    surplus_kcal: float | None
+    macros: _MacroTargets
+    daily_water_goal_ml: int
+    confidence: Literal["high", "medium", "low"]
+    notes: list[str]
 
-            if estimated_activity_kcal is not None and method_used is not None:
-                session_out = ColdSessionEstimate(
-                    type="cardio",
-                    kcal_total=_r2(estimated_activity_kcal),
-                    epoc_kcal=None,
-                    intensity_score=None,
-                    method_used=method_used,
-                )
+
+@router.post("/calculate-onboarding-targets", response_model=OnboardingTargetsResponse)
+async def calculate_onboarding_targets(req: OnboardingTargetsRequest) -> OnboardingTargetsResponse:
+    age = int((date.today() - req.date_of_birth).days / 365.25)
+
+    # BMR — handle "other" by averaging male + female Mifflin-St Jeor
+    if req.sex == "other" and req.body_fat_pct is None:
+        bmr_male, _ = compute_bmr(sex="male", age=age, height_cm=req.height_cm,
+                                   weight_kg=req.weight_kg, body_fat_pct=None)
+        bmr_female, bmr_formula = compute_bmr(sex="female", age=age, height_cm=req.height_cm,
+                                               weight_kg=req.weight_kg, body_fat_pct=None)
+        bmr = (bmr_male + bmr_female) / 2
     else:
-        notes.append("No session data provided - add workout duration and intensity data to estimate activity calories.")
+        # Katch-McArdle is sex-neutral; for "other" with body_fat_pct either sex gives same result
+        effective_sex: Literal["male", "female"] = "male" if req.sex != "female" else "female"
+        bmr, bmr_formula = compute_bmr(sex=effective_sex, age=age, height_cm=req.height_cm,
+                                        weight_kg=req.weight_kg, body_fat_pct=req.body_fat_pct)
 
-    provided_count = sum(
-        [
-            1 if profile.body_fat_pct is not None else 0,
-            1 if profile.resting_hr is not None else 0,
-            1 if profile.vo2max is not None else 0,
-        ]
-    )
-    if req.session is None or method_used == "met-fallback":
-        confidence: Literal["high", "medium", "low"] = "low"
-    elif provided_count == 3:
-        confidence = "high"
-    elif provided_count >= 2:
+    # NEAT
+    neat = (bmr * _ACTIVITY_MULTIPLIERS[req.activity_level]) * _ONBOARDING_SPORT_MODIFIERS.get(req.sport or "", 1.0)
+
+    # TEF
+    tef = bmr * 0.10
+
+    # Daily activity kcal
+    if req.training_days_per_week is not None:
+        effective_sport = req.sport or "mixed"
+        effective_level = req.training_level or "recreational"
+        base = _BASE_KCAL_PER_HOUR[effective_sport][effective_level]
+        if req.vo2max is not None:
+            vo2_scalar = min(req.vo2max / 42.0, 1.5)
+            session_kcal = base * 1.0 * vo2_scalar
+        else:
+            session_kcal = float(base)
+        daily_activity_kcal = (session_kcal * req.training_days_per_week) / 7
+    else:
+        daily_activity_kcal = 0.0
+
+    # TDEE
+    tdee = bmr + neat + tef + daily_activity_kcal
+
+    # Intake target
+    daily_delta = (req.weekly_goal_kg * 7700) / 7
+    bmr_floor_applied = False
+    deficit_kcal: float | None = None
+    surplus_kcal: float | None = None
+
+    if req.goal == "lose":
+        intake_target = max(tdee - daily_delta, bmr)
+        bmr_floor_applied = intake_target == bmr
+        deficit_kcal = float(round(tdee - intake_target))
+    elif req.goal == "gain":
+        intake_target = tdee + daily_delta
+        surplus_kcal = float(round(intake_target - tdee))
+    else:
+        intake_target = tdee
+
+    # Macros
+    if req.goal == "lose":
+        protein_pct, fat_pct, carb_pct = 0.35, 0.30, 0.35
+    elif req.goal == "gain":
+        protein_pct, fat_pct, carb_pct = 0.30, 0.25, 0.45
+    else:
+        protein_pct, fat_pct, carb_pct = 0.30, 0.30, 0.40
+
+    protein_g = (intake_target * protein_pct) / 4
+    fat_g = (intake_target * fat_pct) / 9
+    carb_g = (intake_target * carb_pct) / 4
+
+    # Water target
+    base_water_ml = req.weight_kg * 35
+    activity_water_ml = ((req.training_days_per_week or 0) * 500) / 7
+    daily_water_ml = round(base_water_ml + (activity_water_ml * _SWEAT_MODIFIERS[req.sweat_level]))
+
+    # Confidence
+    optional_count = sum([
+        req.body_fat_pct is not None,
+        req.resting_hr is not None,
+        req.vo2max is not None,
+    ])
+    if optional_count == 3:
+        confidence: Literal["high", "medium", "low"] = "high"
+    elif optional_count >= 1:
         confidence = "medium"
     else:
         confidence = "low"
 
-    if profile.body_fat_pct is None:
-        notes.append("No body fat percentage provided - BMR may be less accurate for trained athletes.")
-    if profile.resting_hr is None:
-        notes.append("Add resting_hr to improve cardio intensity personalization.")
-    if profile.vo2max is None:
-        notes.append("Add vo2max to improve oxygen-use and energy-cost estimates.")
-    if not notes:
-        notes.append("Tracking multiple days of sessions and body weight would improve personalization further.")
+    # Notes
+    notes: list[str] = []
+    if req.body_fat_pct is None:
+        notes.append("No body fat % provided — BMR may be less accurate for athletes.")
+    if req.vo2max is None:
+        notes.append("No VO₂max provided — activity expenditure uses population averages.")
+    if req.resting_hr is None:
+        notes.append("No resting heart rate — Karvonen HR correction unavailable until set.")
+    if req.training_days_per_week is None:
+        notes.append("Training days not set — activity expenditure excluded from TDEE.")
+    if req.sport is None:
+        notes.append("No sport set — mixed sport averages used for activity estimate.")
+    if req.training_level is None:
+        notes.append("No training level set — recreational defaults applied.")
+    if bmr_floor_applied:
+        notes.append("Requested deficit exceeds safe limit — intake target set to BMR floor.")
+    notes.append("These targets are a starting estimate. They will improve after 14 days of logging.")
 
-    tdee_estimate = non_activity_expenditure + (estimated_activity_kcal or 0.0)
-
-    return EstimateCaloriesColdResponse(
+    return OnboardingTargetsResponse(
         bmr=_r2(bmr),
         bmr_formula=bmr_formula,
         neat=_r2(neat),
         tef=_r2(tef),
-        non_activity_expenditure=_r2(non_activity_expenditure),
-        tdee_estimate=_r2(tdee_estimate),
-        estimated_activity_kcal=_r2(estimated_activity_kcal) if estimated_activity_kcal is not None else None,
+        daily_activity_kcal=_r2(daily_activity_kcal),
+        tdee=_r2(tdee),
+        intake_target=_r2(intake_target),
+        goal=req.goal,
+        weekly_goal_kg=req.weekly_goal_kg,
+        deficit_kcal=deficit_kcal,
+        surplus_kcal=surplus_kcal,
+        macros=_MacroTargets(
+            protein_g=_r2(protein_g),
+            fat_g=_r2(fat_g),
+            carb_g=_r2(carb_g),
+        ),
+        daily_water_goal_ml=daily_water_ml,
         confidence=confidence,
-        session=session_out,
         notes=notes,
     )
-
-

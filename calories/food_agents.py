@@ -15,7 +15,7 @@ from calories.models import (
     InferCaloriesResponse,
     _MultiFoodToolResult,
 )
-from calories.prompts import build_determine_prompt, build_extract_prompt, build_infer_prompt, build_search_prompt
+from calories.prompts import build_determine_prompt, build_extract_prompt, build_infer_prompt, build_recipe_search_prompt, build_search_prompt
 
 
 # ── Deps for the determine agent (side-channel for per-food components) ────────
@@ -46,6 +46,11 @@ def _search_agent() -> Agent[None, str]:
 @lru_cache(maxsize=1)
 def _extract_agent() -> Agent[None, ExtractCaloriesResponse]:
     return make_agent(MODEL_GEMINI_FLASH_LITE, output_type=ExtractCaloriesResponse, name="calories.extract", retries=2)
+
+
+@lru_cache(maxsize=1)
+def _recipe_search_agent() -> Agent[None, str]:
+    return make_agent(MODEL_PERPLEXITY_SONAR, output_type=str, name="calories.recipe_search", retries=1)
 
 
 # ── Determine agent WITH tool (module-level so @tool decorator works) ──────────
@@ -167,6 +172,21 @@ async def search_food_note(search_query: str) -> str:
         instructions=(
             "Search the web for nutritional information and return concise prose. "
             "Do not return JSON."
+        ),
+    )
+
+
+async def recipe_search_food_note(search_query: str) -> str:
+    messages = build_recipe_search_prompt(search_query)
+    return await run_agent(
+        _recipe_search_agent(),
+        step="recipe_search",
+        model_name=MODEL_PERPLEXITY_SONAR,
+        user_prompt=messages[0]["content"],
+        instructions=(
+            "Find a recipe for the dish and return ONLY the ingredient list for 1 serving "
+            "in a simple format: one ingredient per line with quantity and name "
+            "(e.g. '120g spaghetti', '2 eggs', '80g guanciale'). No prose, no steps."
         ),
     )
 

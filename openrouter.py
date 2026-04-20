@@ -26,7 +26,6 @@ class OpenRouterClient:
         self._client = AsyncOpenAI(
             api_key=OPENROUTER_API_KEY,
             base_url="https://openrouter.ai/api/v1",
-            posthog_client=posthog,
         )
         self._embed_client = openai.AsyncOpenAI(
             api_key=OPENROUTER_API_KEY,

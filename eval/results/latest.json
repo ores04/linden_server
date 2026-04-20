@@ -1,8 +1,7 @@
 [
   {
-    "name": "A_001",
+    "name": "100g Haferflocken",
     "category": "A",
-    "portion_inference": 1.0,
     "macro_accuracy": 1.0,
     "kcal_score": 1.0,
     "carbs_score": 1.0,
@@ -11,9 +10,8 @@
     "RoutingEvaluator": 1.0
   },
   {
-    "name": "B_001",
-    "category": "B",
-    "portion_inference": 1.0,
+    "name": "1 Orange",
+    "category": "A",
     "macro_accuracy": 1.0,
     "kcal_score": 1.0,
     "carbs_score": 1.0,
@@ -22,8 +20,8 @@
     "RoutingEvaluator": 1.0
   },
   {
-    "name": "C_001",
-    "category": "C",
+    "name": "100ml Coca-Cola",
+    "category": "A",
     "macro_accuracy": 1.0,
     "kcal_score": 1.0,
     "carbs_score": 1.0,
@@ -32,24 +30,83 @@
     "RoutingEvaluator": 1.0
   },
   {
-    "name": "D_001",
-    "category": "D",
-    "macro_accuracy": 0.7104166666666667,
-    "kcal_score": 0.16666666666666663,
-    "carbs_score": 0.8,
-    "fat_score": 0.875,
-    "protein_score": 1.0,
-    "RoutingEvaluator": 1.0
-  },
-  {
-    "name": "E_001",
-    "category": "E",
-    "portion_inference": 1.0,
+    "name": "2 Eier",
+    "category": "A",
     "macro_accuracy": 1.0,
     "kcal_score": 1.0,
     "carbs_score": 1.0,
     "fat_score": 1.0,
     "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "200g Magerquark",
+    "category": "A",
+    "macro_accuracy": 0.6416666666666666,
+    "kcal_score": 0.5666666666666667,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 0.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "1 Scheibe Vollkornbrot",
+    "category": "A",
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "30g Mandeln",
+    "category": "A",
+    "macro_accuracy": 0.9125,
+    "kcal_score": 1.0,
+    "carbs_score": 0.6499999999999999,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "150g Lachs",
+    "category": "A",
+    "macro_accuracy": 0.985,
+    "kcal_score": 0.94,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "1 Banane",
+    "category": "A",
+    "macro_accuracy": 0.99375,
+    "kcal_score": 1.0,
+    "carbs_score": 0.9750000000000001,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "250ml Vollmilch",
+    "category": "A",
+    "macro_accuracy": 1.0,
+    "kcal_score": 1.0,
+    "carbs_score": 1.0,
+    "fat_score": 1.0,
+    "protein_score": 1.0,
+    "RoutingEvaluator": 1.0
+  },
+  {
+    "name": "100g Gekochte Nudeln",
+    "category": "A",
+    "macro_accuracy": 0.865625,
+    "kcal_score": 0.8,
+    "carbs_score": 0.7625000000000002,
+    "fat_score": 1.0,
+    "protein_score": 0.9,
     "RoutingEvaluator": 1.0
   }
 ]

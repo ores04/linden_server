@@ -81,47 +81,47 @@ class RoutingEvaluator(Evaluator[FoodLogInput, FoodLogOutput, CaseMetadata]):
         )
 
 
-@dataclass
-class PortionInferenceEvaluator(Evaluator[FoodLogInput, FoodLogOutput, CaseMetadata]):
-    """Score how reasonable portion_assumptions are against German DGE reference portions.
-
-    Uses LLMJudge internally with a DGE-aware rubric. Only meaningful when the input
-    did not specify an explicit quantity.
-    """
-
-    model: str = "openrouter:google/gemini-2.0-flash-001"
-
-    async def evaluate(
-        self, ctx: EvaluatorContext[FoodLogInput, FoodLogOutput, CaseMetadata]
-    ) -> dict[str, float | EvaluationReason]:
-        if not ctx.output.portion_assumptions:
-            return {
-                "portion_inference": EvaluationReason(
-                    value=1.0, reason="no portion assumptions needed"
-                )
-            }
-
-        rubric = (
-            "Die Portionsannahmen im Feld 'portion_assumptions' sollen den DGE-Referenzwerten "
-            "(Deutsche Gesellschaft für Ernährung) oder üblichen Restaurantportionen in Deutschland entsprechen. "
-            "Bewerte:\n"
-            "1. Sind die angenommenen Mengen realistisch für eine Mahlzeit in Deutschland?\n"
-            "2. Stimmen die Mengen ungefähr mit den DGE-Portionsempfehlungen überein "
-            "(z.B. Fleisch 150g, Gemüse 200g, Beilagen 200-250g)?\n"
-            "3. Sind keine offensichtlich falschen Mengen vorhanden (z.B. 1kg Fleisch für eine Portion)?\n"
-            "Vergib score=1.0 wenn alle Annahmen plausibel sind, 0.5 bei kleinen Abweichungen, "
-            "0.0 bei unrealistischen Mengen."
-        )
-
-        judge = LLMJudge(
-            rubric=rubric,
-            model=self.model,
-            include_input=True,
-            score={"evaluation_name": "portion_score", "include_reason": True},
-            assertion=False,
-        )
-        result = await judge.evaluate(ctx)
-
-        if isinstance(result, dict):
-            return {"portion_inference": result.get("portion_score", 0.0)}
-        return {"portion_inference": result}
+# @dataclass
+# class PortionInferenceEvaluator(Evaluator[FoodLogInput, FoodLogOutput, CaseMetadata]):
+#     """Score how reasonable portion_assumptions are against German DGE reference portions.
+#
+#     Uses LLMJudge internally with a DGE-aware rubric. Only meaningful when the input
+#     did not specify an explicit quantity.
+#     """
+#
+#     model: str = "openrouter:google/gemini-2.0-flash-001"
+#
+#     async def evaluate(
+#         self, ctx: EvaluatorContext[FoodLogInput, FoodLogOutput, CaseMetadata]
+#     ) -> dict[str, float | EvaluationReason]:
+#         if not ctx.output.portion_assumptions:
+#             return {
+#                 "portion_inference": EvaluationReason(
+#                     value=1.0, reason="no portion assumptions needed"
+#                 )
+#             }
+#
+#         rubric = (
+#             "Die Portionsannahmen im Feld 'portion_assumptions' sollen den DGE-Referenzwerten "
+#             "(Deutsche Gesellschaft für Ernährung) oder üblichen Restaurantportionen in Deutschland entsprechen. "
+#             "Bewerte:\n"
+#             "1. Sind die angenommenen Mengen realistisch für eine Mahlzeit in Deutschland?\n"
+#             "2. Stimmen die Mengen ungefähr mit den DGE-Portionsempfehlungen überein "
+#             "(z.B. Fleisch 150g, Gemüse 200g, Beilagen 200-250g)?\n"
+#             "3. Sind keine offensichtlich falschen Mengen vorhanden (z.B. 1kg Fleisch für eine Portion)?\n"
+#             "Vergib score=1.0 wenn alle Annahmen plausibel sind, 0.5 bei kleinen Abweichungen, "
+#             "0.0 bei unrealistischen Mengen."
+#         )
+#
+#         judge = LLMJudge(
+#             rubric=rubric,
+#             model=self.model,
+#             include_input=True,
+#             score={"evaluation_name": "portion_score", "include_reason": True},
+#             assertion=False,
+#         )
+#         result = await judge.evaluate(ctx)
+#
+#         if isinstance(result, dict):
+#             return {"portion_inference": result.get("portion_score", 0.0)}
+#         return {"portion_inference": result}

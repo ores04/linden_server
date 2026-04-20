@@ -47,39 +47,43 @@ _DETERMINE_SYSTEM: dict[str, str] = {
         "Mahlzeit aus allgemeinem Ernährungswissen berechnen kannst oder ob eine Internetsuche "
         "für Genauigkeit erforderlich ist.\n"
         "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null}\n'
+        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null, "search_type": "restaurant"|"recipe"|null, "portion_size": number}\n'
         "- can_determine: true wenn Lebensmittel und Menge ausreichend sind (z. B. '100 g Mandeln')\n"
         "- calories/protein/fat/carbs: Werte wenn can_determine true ist, sonst null\n"
         "- protein/fat/carbs: Gramm, Dezimalzahlen möglich\n"
-        "- search_query: ein knapper Suchbegriff wenn eine Suche nötig ist "
-        "(z. B. \"McDonald's Big Mac Kalorien\"), sonst null\n"
+        "- search_query: ein knapper Suchbegriff wenn eine Suche nötig ist, sonst null\n"
+        "- search_type: 'restaurant' für Marken-/Kettenprodukte (z. B. McDonald's Big Mac, Starbucks Latte); "
+        "'recipe' für Hausmannskost oder kombinierte Gerichte (z. B. Spaghetti Carbonara, Hühnercurry, Pizza); null wenn can_determine=true\n"
+        "- portion_size: Anzahl der Portionen aus der Notiz (Standard: 1.0); z. B. '2 Portionen' → 2.0\n"
         "- reasoning: ein Satz\n\n"
         "Tool: multiple_clearly_defined_foods\n"
         "- Verwende dieses Tool wenn die Eingabe zwei oder mehr KLAR DEFINIERTE Lebensmittel "
         "mit expliziten Mengen enthält (z. B. '100g Haferflocken und 1 Banane', '2 Eier und 50g Käse').\n"
         "- Nicht verwenden bei einzelnen Lebensmitteln, unklaren Gerichten oder Restaurant-Mahlzeiten.\n"
         "- Nach der Tool-Rückgabe: can_determine=true setzen, calories/protein/fat/carbs mit den "
-        "Gesamtwerten aus dem Tool-Ergebnis befüllen, reasoning auf per_item_summary setzen, search_query=null."
+        "Gesamtwerten aus dem Tool-Ergebnis befüllen, reasoning auf per_item_summary setzen, search_query=null, search_type=null."
     ),
     "en": (
         "You are a nutrition assistant. Determine whether you can calculate the "
         "calorie count of the following meal note from general nutritional "
         "knowledge alone, or whether an internet search is required for accuracy.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null}\n'
+        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null, "search_type": "restaurant"|"recipe"|null, "portion_size": number}\n'
         "- can_determine: true if the item and quantity give enough information "
         "(e.g. '100g almonds')\n"
         "- calories/protein/fat/carbs: values if can_determine is true, otherwise null\n"
         "- protein/fat/carbs are grams and may be decimals\n"
-        "- search_query: a concise search string if a search is needed "
-        "(e.g. \"McDonald's Big Mac calories\"), otherwise null\n"
+        "- search_query: a concise search string if a search is needed, otherwise null\n"
+        "- search_type: 'restaurant' for branded/chain items (e.g. McDonald's Big Mac, Starbucks Latte); "
+        "'recipe' for homemade or combined dishes (e.g. spaghetti carbonara, chicken curry, pizza); null if can_determine=true\n"
+        "- portion_size: number of portions from the note (default 1.0); e.g. '2 portions' → 2.0\n"
         "- reasoning: one sentence\n\n"
         "Tool: multiple_clearly_defined_foods\n"
         "- Use this tool when the input lists two or more CLEARLY DEFINED individual food items "
         "with explicit quantities (e.g. '100g oats and 1 banana', '2 eggs and 50g cheese').\n"
         "- Do NOT use it for single items, vague dishes, or restaurant meals.\n"
         "- After the tool returns: set can_determine=true, populate calories/protein/fat/carbs "
-        "with the totals, set reasoning to per_item_summary, search_query=null."
+        "with the totals, set reasoning to per_item_summary, search_query=null, search_type=null."
     ),
 }
 
@@ -91,6 +95,11 @@ _DETERMINE_USER: dict[str, str] = {
 _SEARCH_USER: dict[str, str] = {
     "de": "{query} — Nährwertinformationen, Kalorien pro Portion",
     "en": "{query} — nutritional information, calories per serving",
+}
+
+_RECIPE_SEARCH_USER: dict[str, str] = {
+    "de": "{query} — Rezept mit genauen Zutaten und Mengen für 1 Portion",
+    "en": "{query} — recipe with exact ingredients and quantities for 1 serving",
 }
 
 _EXTRACT_SYSTEM: dict[str, str] = {
@@ -193,6 +202,15 @@ def build_search_prompt(search_query: str, lang: str = "de") -> list[dict]:
     No system prompt — Perplexity returns prose that the extract agent will parse.
     """
     user = _SEARCH_USER[lang].format(query=search_query)
+    return [{"role": "user", "content": user}]
+
+
+def build_recipe_search_prompt(search_query: str, lang: str = "de") -> list[dict]:
+    """
+    Plain recipe search request for Perplexity Sonar.
+    No system prompt — returns an ingredient list that the determine agent will parse.
+    """
+    user = _RECIPE_SEARCH_USER[lang].format(query=search_query)
     return [{"role": "user", "content": user}]
 
 

@@ -14,6 +14,7 @@ class ProcessingState(StrEnum):
     FOOD_DETERMINING = auto()
     FOOD_SEARCHING = auto()
     FOOD_EXTRACTING = auto()
+    FOOD_RECIPE_SEARCHING = auto()
     WORKOUT_PROCESSING = auto()
     WATER_PROCESSING = auto()
     DONE = auto()
@@ -27,6 +28,8 @@ class StateContext:
     input_class: Literal["food", "workout", "water"] | None = None
     search_raw: str | None = None
     search_query: str | None = None
+    search_type: Literal["restaurant", "recipe"] | None = None
+    portion_size: float = 1.0
     result: FoodNutriResponse | WorkoutNutriResponse | WaterNutriResponse | None = None
     error: Exception | None = None
 

@@ -1,5 +1,5 @@
 cases:
-  - name: "A_001"
+  - name: "100g Haferflocken"
     inputs:
       text: "100g Haferflocken"
       previous_text: null
@@ -13,8 +13,206 @@ cases:
         fat_g: 7.0
         protein_g: 13.0
       tolerance:
-        kcal: 30
+        kcal: 20
         carbs_g: 5.0
         fat_g: 2.0
         protein_g: 2.0
       notes: "Raw oats, explicit gram weight, tight tolerance"
+  - name: "1 Orange"
+    inputs:
+      text: "1 Orange"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 62
+        carbs_g: 15.4
+        fat_g: 0.2
+        protein_g: 1.2
+      tolerance:
+        kcal: 15
+        carbs_g: 3.0
+        fat_g: 0.5
+        protein_g: 0.5
+      notes: "Whole fruit, no weight given, medium orange ~130g assumed"
+  - name: "100ml Coca-Cola"
+    inputs:
+      text: "100ml Coca-Cola"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 42
+        carbs_g: 10.6
+        fat_g: 0.0
+        protein_g: 0.0
+      tolerance:
+        kcal: 5
+        carbs_g: 1.5
+        fat_g: 0.2
+        protein_g: 0.2
+      notes: "Branded beverage, volume unit, negligible fat and protein"
+
+  - name: "2 Eier"
+    inputs:
+      text: "2 Eier"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 143
+        carbs_g: 0.8
+        fat_g: 9.9
+        protein_g: 12.6
+      tolerance:
+        kcal: 20
+        carbs_g: 0.5
+        fat_g: 2.0
+        protein_g: 2.0
+      notes: "Count-based quantity, medium eggs ~60g each assumed"
+
+  - name: "200g Magerquark"
+    inputs:
+      text: "200g Magerquark"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 106
+        carbs_g: 8.0
+        fat_g: 0.4
+        protein_g: 17.6
+      tolerance:
+        kcal: 15
+        carbs_g: 2.0
+        fat_g: 0.5
+        protein_g: 2.0
+      notes: "Low-fat dairy, explicit gram weight, high protein reference"
+
+  - name: "1 Scheibe Vollkornbrot"
+    inputs:
+      text: "1 Scheibe Vollkornbrot"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 92
+        carbs_g: 15.8
+        fat_g: 1.1
+        protein_g: 3.5
+      tolerance:
+        kcal: 20
+        carbs_g: 4.0
+        fat_g: 1.0
+        protein_g: 1.0
+      notes: "Portion described as slice, ~40g assumed, wider tolerance due to size ambiguity"
+
+  - name: "30g Mandeln"
+    inputs:
+      text: "30g Mandeln"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 173
+        carbs_g: 3.7
+        fat_g: 15.1
+        protein_g: 6.4
+      tolerance:
+        kcal: 15
+        carbs_g: 1.0
+        fat_g: 2.0
+        protein_g: 1.0
+      notes: "Nuts, explicit gram weight, energy-dense food"
+
+  - name: "150g Lachs"
+    inputs:
+      text: "150g Lachs"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 280
+        carbs_g: 0.0
+        fat_g: 17.6
+        protein_g: 30.2
+      tolerance:
+        kcal: 25
+        carbs_g: 0.5
+        fat_g: 3.0
+        protein_g: 3.0
+      notes: "Raw salmon fillet assumed, explicit gram weight, zero carbs expected"
+
+  - name: "1 Banane"
+    inputs:
+      text: "1 Banane"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 89
+        carbs_g: 22.8
+        fat_g: 0.3
+        protein_g: 1.1
+      tolerance:
+        kcal: 20
+        carbs_g: 4.0
+        fat_g: 0.3
+        protein_g: 0.5
+      notes: "Whole fruit, no weight, medium banana ~100g assumed"
+
+  - name: "250ml Vollmilch"
+    inputs:
+      text: "250ml Vollmilch"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 163
+        carbs_g: 12.0
+        fat_g: 9.8
+        protein_g: 8.5
+      tolerance:
+        kcal: 15
+        carbs_g: 1.5
+        fat_g: 1.5
+        protein_g: 1.0
+      notes: "Volume unit, whole milk 3.5% fat, tight tolerance"
+
+  - name: "100g Gekochte Nudeln"
+    inputs:
+      text: "100g Gekochte Nudeln"
+      previous_text: null
+    expected_output: null
+    metadata:
+      category: "A"
+      expected_route: "determine_agent"
+      ground_truth:
+        kcal: 158
+        carbs_g: 30.9
+        fat_g: 0.9
+        protein_g: 5.8
+      tolerance:
+        kcal: 20
+        carbs_g: 4.0
+        fat_g: 1.0
+        protein_g: 1.5
+      notes: "Cooked state explicitly stated, lower kcal than dry due to water absorption"

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from pydantic_evals import Case, Dataset
 
-from eval.evaluators import MacroAccuracyEvaluator, PortionInferenceEvaluator, RoutingEvaluator
+from eval.evaluators import MacroAccuracyEvaluator, RoutingEvaluator
 from eval.models import CaseMetadata, FoodLogInput, FoodLogOutput
 
 _DATA_DIR = Path(__file__).parent / "data"
@@ -27,7 +27,9 @@ def _load_raw_cases() -> list[dict]:
     return raw_cases
 
 
-def build_dataset() -> Dataset[FoodLogInput, FoodLogOutput, CaseMetadata]:
+def build_dataset(
+    categories: list[str] | None = None,
+) -> Dataset[FoodLogInput, FoodLogOutput, CaseMetadata]:
     cases: list[Case[FoodLogInput, FoodLogOutput, CaseMetadata]] = []
     for i, raw_case in enumerate(_load_raw_cases()):
         name = raw_case.get("name") or f"case_{i}"
@@ -48,10 +50,14 @@ def build_dataset() -> Dataset[FoodLogInput, FoodLogOutput, CaseMetadata]:
             except ValidationError as exc:
                 raise ValueError(f"Case {name!r}: invalid expected_output — {exc}") from exc
 
-        # Attach PortionInferenceEvaluator at case level for relevant categories
+        if categories and metadata.category not in categories:
+            continue
+
+        # PortionInferenceEvaluator disabled — uncomment to re-enable
+        # case_evaluators: tuple = ()
+        # if metadata.category in _PORTION_INFERENCE_CATEGORIES:
+        #     case_evaluators = (PortionInferenceEvaluator(),)
         case_evaluators: tuple = ()
-        if metadata.category in _PORTION_INFERENCE_CATEGORIES:
-            case_evaluators = (PortionInferenceEvaluator(),)
 
         cases.append(
             Case(

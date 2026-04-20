@@ -5,10 +5,12 @@ from calories.food_agents import (
     determine_food_note,
     extract_food_note,
     infer_food_note,
+    recipe_search_food_note,
     search_food_note,
 )
 from calories.water_agent import estimate_water_note
 from calories.models import (
+    FoodComponent,
     FoodNutriResponse,
     ProcessNoteRequest,
     WaterNutriResponse,
@@ -34,6 +36,8 @@ async def process_note(req: ProcessNoteRequest) -> FoodNutriResponse | WorkoutNu
                 await _state_food_search(ctx)
             case ProcessingState.FOOD_EXTRACTING:
                 await _state_food_extract(ctx)
+            case ProcessingState.FOOD_RECIPE_SEARCHING:
+                await _state_food_recipe_search(ctx)
             case ProcessingState.WORKOUT_PROCESSING:
                 await _state_workout(ctx)
             case ProcessingState.WATER_PROCESSING:
@@ -103,7 +107,12 @@ async def _state_food_determine(ctx: StateContext) -> None:
         ctx.transition_to(ProcessingState.DONE)
     else:
         ctx.search_query = determine.search_query or ctx.request.text
-        ctx.transition_to(ProcessingState.FOOD_SEARCHING)
+        ctx.search_type = determine.search_type
+        ctx.portion_size = determine.portion_size
+        if determine.search_type == "recipe":
+            ctx.transition_to(ProcessingState.FOOD_RECIPE_SEARCHING)
+        else:
+            ctx.transition_to(ProcessingState.FOOD_SEARCHING)
 
 
 async def _state_food_search(ctx: StateContext) -> None:
@@ -120,6 +129,33 @@ async def _state_food_extract(ctx: StateContext) -> None:
         carbs=extract.carbs,
         reasoning=extract.reasoning,
         source="search",
+    )
+    ctx.transition_to(ProcessingState.DONE)
+
+
+async def _state_food_recipe_search(ctx: StateContext) -> None:
+    ingredient_list = await recipe_search_food_note(ctx.search_query or ctx.request.text)
+    determine = await determine_food_note(ingredient_list)
+
+    scale = ctx.portion_size
+    ctx.result = FoodNutriResponse(
+        calories=round((determine.calories or 0) * scale),
+        protein=round((determine.protein or 0.0) * scale, 1),
+        fat=round((determine.fat or 0.0) * scale, 1),
+        carbs=round((determine.carbs or 0.0) * scale, 1),
+        reasoning=f"{determine.reasoning} (×{scale} Portion)" if scale != 1.0 else determine.reasoning,
+        source="recipe",
+        components=[
+            FoodComponent(
+                item=c.item,
+                calories=round(c.calories * scale),
+                protein=round(c.protein * scale, 1),
+                fat=round(c.fat * scale, 1),
+                carbs=round(c.carbs * scale, 1),
+                reasoning=c.reasoning,
+            )
+            for c in (determine.components or [])
+        ] or None,
     )
     ctx.transition_to(ProcessingState.DONE)
 

@@ -29,7 +29,7 @@ class FoodNutriResponse(BaseModel):
     fat: float
     carbs: float
     reasoning: str
-    source: Literal["direct", "inferred", "search"]
+    source: Literal["direct", "inferred", "search", "recipe"]
     components: list[FoodComponent] | None = None
 
 
@@ -94,6 +94,8 @@ class DetermineCaloriesResponse(BaseModel):
     carbs: float | None
     reasoning: str
     search_query: str | None
+    search_type: Literal["restaurant", "recipe"] | None = None
+    portion_size: float = 1.0
     components: list[FoodComponent] | None = None
 
 

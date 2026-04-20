@@ -19,7 +19,6 @@ import logging
 import math
 import random
 import re
-import sys
 from collections import defaultdict
 from io import StringIO
 from pathlib import Path
@@ -40,7 +39,7 @@ from eval.models import (
     NullableMacroGroundTruth,
     NutribenchRecord,
 )
-from eval.prompts.adapt_prompts import SYSTEM_PROMPT, get_user_prompt
+from eval.legacy.prompts.adapt_prompts import SYSTEM_PROMPT, get_user_prompt
 
 logger = logging.getLogger(__name__)
 

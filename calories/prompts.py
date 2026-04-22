@@ -41,118 +41,6 @@ _INFER_USER: dict[str, str] = {
     "en": 'Previous note: "{previous}"\nUpdated note: "{new}"',
 }
 
-_DETERMINE_SYSTEM: dict[str, str] = {
-    "de": (
-        "Du bist ein Ernährungsassistent. Bestimme, ob du die Kalorienzahl der folgenden "
-        "Mahlzeit aus allgemeinem Ernährungswissen berechnen kannst oder ob eine Internetsuche "
-        "für Genauigkeit erforderlich ist.\n"
-        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null, "search_type": "restaurant"|"recipe"|null, "portion_size": number}\n'
-        "- can_determine: true wenn Lebensmittel und Menge ausreichend sind (z. B. '100 g Mandeln')\n"
-        "- calories/protein/fat/carbs: Werte wenn can_determine true ist, sonst null\n"
-        "- protein/fat/carbs: Gramm, Dezimalzahlen möglich\n"
-        "- search_query: ein knapper Suchbegriff wenn eine Suche nötig ist, sonst null\n"
-        "- search_type: 'restaurant' für Marken-/Kettenprodukte (z. B. McDonald's Big Mac, Starbucks Latte); "
-        "'recipe' für Hausmannskost oder kombinierte Gerichte (z. B. Spaghetti Carbonara, Hühnercurry, Pizza); null wenn can_determine=true\n"
-        "- portion_size: Anzahl der Portionen aus der Notiz (Standard: 1.0); z. B. '2 Portionen' → 2.0\n"
-        "- reasoning: ein Satz\n\n"
-        "Tool: multiple_clearly_defined_foods\n"
-        "- Verwende dieses Tool wenn die Eingabe zwei oder mehr KLAR DEFINIERTE Lebensmittel "
-        "mit expliziten Mengen enthält (z. B. '100g Haferflocken und 1 Banane', '2 Eier und 50g Käse').\n"
-        "- Nicht verwenden bei einzelnen Lebensmitteln, unklaren Gerichten oder Restaurant-Mahlzeiten.\n"
-        "- Nach der Tool-Rückgabe: can_determine=true setzen, calories/protein/fat/carbs mit den "
-        "Gesamtwerten aus dem Tool-Ergebnis befüllen, reasoning auf per_item_summary setzen, search_query=null, search_type=null."
-    ),
-    "en": (
-        "You are a nutrition assistant. Determine whether you can calculate the "
-        "calorie count of the following meal note from general nutritional "
-        "knowledge alone, or whether an internet search is required for accuracy.\n"
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"can_determine": boolean, "calories": integer|null, "protein": number|null, "fat": number|null, "carbs": number|null, "reasoning": string, "search_query": string|null, "search_type": "restaurant"|"recipe"|null, "portion_size": number}\n'
-        "- can_determine: true if the item and quantity give enough information "
-        "(e.g. '100g almonds')\n"
-        "- calories/protein/fat/carbs: values if can_determine is true, otherwise null\n"
-        "- protein/fat/carbs are grams and may be decimals\n"
-        "- search_query: a concise search string if a search is needed, otherwise null\n"
-        "- search_type: 'restaurant' for branded/chain items (e.g. McDonald's Big Mac, Starbucks Latte); "
-        "'recipe' for homemade or combined dishes (e.g. spaghetti carbonara, chicken curry, pizza); null if can_determine=true\n"
-        "- portion_size: number of portions from the note (default 1.0); e.g. '2 portions' → 2.0\n"
-        "- reasoning: one sentence\n\n"
-        "Tool: multiple_clearly_defined_foods\n"
-        "- Use this tool when the input lists two or more CLEARLY DEFINED individual food items "
-        "with explicit quantities (e.g. '100g oats and 1 banana', '2 eggs and 50g cheese').\n"
-        "- Do NOT use it for single items, vague dishes, or restaurant meals.\n"
-        "- After the tool returns: set can_determine=true, populate calories/protein/fat/carbs "
-        "with the totals, set reasoning to per_item_summary, search_query=null, search_type=null."
-    ),
-}
-
-_DETERMINE_USER: dict[str, str] = {
-    "de": 'Mahlzeit-Notiz: "{text}"',
-    "en": 'Meal note: "{text}"',
-}
-
-_SEARCH_USER: dict[str, str] = {
-    "de": "{query} — Nährwertinformationen, Kalorien pro Portion",
-    "en": "{query} — nutritional information, calories per serving",
-}
-
-_RECIPE_SEARCH_USER: dict[str, str] = {
-    "de": "{query} — Rezept mit genauen Zutaten und Mengen für 1 Portion",
-    "en": "{query} — recipe with exact ingredients and quantities for 1 serving",
-}
-
-_EXTRACT_SYSTEM: dict[str, str] = {
-    "de": (
-        "Du bist ein Ernährungsassistent. Extrahiere anhand der bereitgestellten Suchergebnisse "
-        "die genaueste Kalorienangabe für die beschriebene Mahlzeit.\n"
-        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"calories": integer, "protein": number, "fat": number, "carbs": number, "reasoning": string}\n'
-        "- calories: deine beste Schätzung als ganze Zahl\n"
-        "- protein/fat/carbs: Gramm, Dezimalzahlen möglich\n"
-        "- reasoning: ein Satz mit Quellenangabe aus dem Suchergebnis"
-    ),
-    "en": (
-        "You are a nutrition assistant. Based on the search results provided, "
-        "extract the most accurate calorie estimate for the described meal.\n"
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"calories": integer, "protein": number, "fat": number, "carbs": number, "reasoning": string}\n'
-        "- calories: your best single integer estimate\n"
-        "- protein/fat/carbs: grams and may be decimals\n"
-        "- reasoning: one sentence citing which part of the search result you used"
-    ),
-}
-
-_EXTRACT_USER: dict[str, str] = {
-    "de": 'Mahlzeit-Notiz: "{text}"\n\nSuchergebnis:\n{search_result}',
-    "en": 'Meal note: "{text}"\n\nSearch result:\n{search_result}',
-}
-
-_CLASSIFY_SYSTEM: dict[str, str] = {
-    "de": (
-        "Ordne die Benutzernotiz genau einer der drei Kategorien zu:\n"
-        "- 'food': beschreibt etwas Gegessenes, eine Mahlzeit, einen Snack oder Kalorienaufnahme\n"
-        "- 'workout': beschreibt körperliche Betätigung, einen Lauf, eine Einheit im Fitnessstudio, "
-        "Radfahren, Schwimmen, Krafttraining o. Ä.\n"
-        "- 'water': beschreibt Wasser oder andere kalorienfreie Flüssigkeiten "
-        "(z. B. '500 ml Wasser getrunken', '2 Gläser Wasser')\n"
-        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"input_class": "food" | "workout" | "water", "reasoning": string}\n'
-        "- input_class: genau 'food', 'workout' oder 'water'\n"
-        "- reasoning: ein Satz"
-    ),
-    "en": (
-        "Classify the user note into exactly one of three categories:\n"
-        "- 'food': describing something eaten, a meal, a snack, or caloric intake\n"
-        "- 'workout': describing physical exercise, a run, gym session, cycling, swimming, strength training, or similar\n"
-        "- 'water': describing water or other non-caloric fluid consumed (e.g. 'drank 500ml water', '2 glasses of water')\n"
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"input_class": "food" | "workout" | "water", "reasoning": string}\n'
-        "- input_class: exactly 'food', 'workout', or 'water'\n"
-        "- reasoning: one sentence"
-    ),
-}
-
 _WATER_SYSTEM: dict[str, str] = {
     "de": (
         "Du bist ein Assistent zur Flüssigkeitsverfolgung. Schätze anhand der Notiz, wie viele "
@@ -185,48 +73,6 @@ def build_infer_prompt(previous_text: str, new_text: str, lang: str = "de") -> l
     """
     user = _INFER_USER[lang].format(previous=previous_text, new=new_text)
     return [{"role": "system", "content": _INFER_SYSTEM[lang]}, {"role": "user", "content": user}]
-
-
-def build_determine_prompt(text: str, lang: str = "de") -> list[dict]:
-    """
-    Ask the model whether calories can be calculated directly from general
-    nutritional knowledge, or whether an internet search is required.
-    """
-    user = _DETERMINE_USER[lang].format(text=text)
-    return [{"role": "system", "content": _DETERMINE_SYSTEM[lang]}, {"role": "user", "content": user}]
-
-
-def build_search_prompt(search_query: str, lang: str = "de") -> list[dict]:
-    """
-    Plain search request for Perplexity Sonar.
-    No system prompt — Perplexity returns prose that the extract agent will parse.
-    """
-    user = _SEARCH_USER[lang].format(query=search_query)
-    return [{"role": "user", "content": user}]
-
-
-def build_recipe_search_prompt(search_query: str, lang: str = "de") -> list[dict]:
-    """
-    Plain recipe search request for Perplexity Sonar.
-    No system prompt — returns an ingredient list that the determine agent will parse.
-    """
-    user = _RECIPE_SEARCH_USER[lang].format(query=search_query)
-    return [{"role": "user", "content": user}]
-
-
-def build_extract_prompt(text: str, search_result: str, lang: str = "de") -> list[dict]:
-    """
-    Ask the model to extract a calorie estimate from Perplexity's prose search result.
-    """
-    user = _EXTRACT_USER[lang].format(text=text, search_result=search_result)
-    return [{"role": "system", "content": _EXTRACT_SYSTEM[lang]}, {"role": "user", "content": user}]
-
-
-def build_classify_prompt(text: str, lang: str = "de") -> list[dict]:
-    """
-    Ask the model to classify the note as food intake, physical exercise, or water intake.
-    """
-    return [{"role": "system", "content": _CLASSIFY_SYSTEM[lang]}, {"role": "user", "content": text}]
 
 
 def build_water_prompt(text: str, lang: str = "de") -> list[dict]:
@@ -277,3 +123,197 @@ def build_workout_agent_prompt(text: str, weight_kg: float | None, lang: str = "
             "- reasoning: one sentence explaining the result"
         )
     return [{"role": "system", "content": system}, {"role": "user", "content": text}]
+
+
+# ── New prompt builders for parallel pipeline ──────────────────────────────────
+
+_INTAKE_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du bist ein Ernährungsassistent, der eine Benutzernotiz in strukturierte Kategorien aufteilt.\n"
+        "Klassifiziere jeden erwähnten Eintrag in genau eine der folgenden Kategorien:\n\n"
+        "- restaurant_items: markierte oder Ketten-Lebensmittel mit bekannten Produktnamen "
+        "(z. B. 'McDonald's Big Mac', 'Starbucks Caramel Macchiato', 'Subway 6-Inch Turkey').\n"
+        "- compound_items: selbst zubereitete Gerichte oder Rezepte ohne bekannte Marke "
+        "(z. B. 'Pasta mit Tomatensauce', 'Chili con Carne', 'Hähnchen-Curry').\n"
+        "- singular_items: einzelne Zutaten mit klarer Menge und bekannten Nährwerten "
+        "(z. B. '200g Haferflocken', '1 Banane', '2 Eier', '30g Erdnussbutter').\n"
+        "- water: Wasser oder kalorienfreie Flüssigkeiten "
+        "(z. B. '500ml Wasser', '2 Gläser Wasser', 'schwarzer Kaffee').\n"
+        "- workout: Beschreibung körperlicher Aktivität — übergib den Text unverändert als einzelnen String.\n"
+        "- edit_delta: NUR setzen wenn previous_text angegeben ist UND sich die Notiz quantitativ "
+        "unterscheidet (z. B. andere Grammmenge, andere Portionsanzahl). "
+        "Beschreibe die Nettoänderung in einem Satz auf Deutsch, "
+        "z. B. 'Grammmenge verdoppelt von 100g auf 200g'. Sonst null.\n\n"
+        "Regeln:\n"
+        "1. Jeder Eintrag gehört zu genau einer Kategorie.\n"
+        "2. Trenne eine Mahlzeit mit mehreren Bestandteilen in einzelne Einträge auf.\n"
+        "3. Wenn kein previous_text angegeben ist, ist edit_delta immer null.\n"
+        "4. Wenn previous_text und aktuelle Notiz inhaltlich identisch sind, ist edit_delta null.\n"
+        "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback)."
+    ),
+    "en": (
+        "You are a nutrition assistant that parses a user note into structured categories.\n"
+        "Classify every item mentioned into exactly one of the following categories:\n\n"
+        "- restaurant_items: branded or chain food products with known product names "
+        "(e.g. 'McDonald's Big Mac', 'Starbucks Caramel Macchiato', 'Subway 6-Inch Turkey').\n"
+        "- compound_items: home-cooked dishes or recipes without a known brand "
+        "(e.g. 'pasta with tomato sauce', 'chili con carne', 'chicken curry').\n"
+        "- singular_items: single ingredients with a clear quantity and known nutrition "
+        "(e.g. '200g oats', '1 banana', '2 eggs', '30g peanut butter').\n"
+        "- water: water or non-caloric fluids "
+        "(e.g. '500ml water', '2 glasses of water', 'black coffee').\n"
+        "- workout: a description of physical activity — pass the text through unchanged as a single string.\n"
+        "- edit_delta: set ONLY when previous_text is provided AND the note differs quantitatively "
+        "(e.g. different gram amount, different portion count). "
+        "Describe the net change in one sentence, e.g. 'gram amount doubled from 100g to 200g'. "
+        "Otherwise null.\n\n"
+        "Rules:\n"
+        "1. Every item belongs to exactly one category.\n"
+        "2. Split a meal with multiple components into separate entries.\n"
+        "3. If no previous_text is provided, edit_delta is always null.\n"
+        "4. If previous_text and current note are substantively identical, edit_delta is null.\n"
+        "5. When edit_delta is set, the lists may still be populated (as a fallback)."
+    ),
+}
+
+_NORMED_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du bist ein Ernährungsexperte. Gib die Nährwerte pro 100g für die beschriebene Zutat an.\n"
+        "Verwende Standardwerte aus allgemeinem Ernährungswissen (z. B. USDA, BLS).\n"
+        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        "- Alle Werte als Dezimalzahlen\n"
+        "- reasoning: ein Satz mit Quellenangabe (z. B. 'USDA-Standardwert für rohe Haferflocken')"
+    ),
+    "en": (
+        "You are a nutrition expert. Provide per-100g nutritional values for the described ingredient.\n"
+        "Use standard values from general nutritional knowledge (e.g. USDA, food composition tables).\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        "- All values as decimals\n"
+        "- reasoning: one sentence citing your source (e.g. 'USDA standard value for raw oats')"
+    ),
+}
+
+_COMPOUND_NORMED_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du bist ein Ernährungsexperte. Gib die Nährwerte pro 100g für das beschriebene Gericht an, "
+        "so wie es typischerweise zubereitet wird (z. B. gekochte Pasta mit Sauce, gebratenes Hähnchen).\n"
+        "Beziehe dich auf das fertige Gericht, nicht auf die Rohzutaten einzeln.\n"
+        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        "- Alle Werte als Dezimalzahlen, bezogen auf das fertige Gericht\n"
+        "- reasoning: ein Satz"
+    ),
+    "en": (
+        "You are a nutrition expert. Provide per-100g nutritional values for the described dish "
+        "as typically prepared (e.g. cooked pasta with sauce, grilled chicken).\n"
+        "Base your values on the finished dish as served, not individual raw ingredients.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        "- All values as decimals, for the finished dish as served\n"
+        "- reasoning: one sentence"
+    ),
+}
+
+_PORTION_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du bist ein Ernährungsassistent. Schätze das Gewicht in Gramm für die beschriebene Portion.\n"
+        "Wenn eine explizite Gramm- oder ml-Angabe vorhanden ist, verwende sie direkt.\n"
+        "Bei Mengenangaben wie '1 Banane' oder '2 Eier' schätze das typische Gesamtgewicht.\n"
+        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
+        '{"grams": number, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- confidence: 'high' bei expliziter Gramm-/ml-Angabe, "
+        "'medium' bei Standardportionen (z. B. Stück, Scheibe, Glas), "
+        "'low' bei Schätzungen ohne Referenz\n"
+        "- reasoning: ein Satz"
+    ),
+    "en": (
+        "You are a nutrition assistant. Estimate the weight in grams for the described portion.\n"
+        "If an explicit gram or ml amount is given, use it directly.\n"
+        "For quantity cues like '1 banana' or '2 eggs', estimate the typical total weight.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"grams": number, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- confidence: 'high' for explicit gram/ml amounts, "
+        "'medium' for standard portions (e.g. piece, slice, glass), "
+        "'low' for estimates without reference\n"
+        "- reasoning: one sentence"
+    ),
+}
+
+_RESTAURANT_EXTRACT_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du bist ein Ernährungsassistent. Extrahiere Nährwertdaten für ein Restaurantgericht "
+        "aus den bereitgestellten Suchergebnissen.\n"
+        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
+        '{"calories": integer, "protein": number, "fat": number, "carbs": number, '
+        '"reasoning": string, "confidence": "low"|"medium"|"high"}\n'
+        "- confidence: 'high' wenn offizielle Nährwertangaben des Restaurants gefunden wurden; "
+        "'medium' wenn Drittanbieter-Datenbanken zitiert werden; "
+        "'low' wenn keine verlässliche Quelle gefunden wurde\n"
+        "- reasoning: ein Satz mit Quellenangabe"
+    ),
+    "en": (
+        "You are a nutrition assistant. Extract nutritional data for a restaurant item "
+        "from the provided search results.\n"
+        "Respond ONLY with valid JSON matching this schema:\n"
+        '{"calories": integer, "protein": number, "fat": number, "carbs": number, '
+        '"reasoning": string, "confidence": "low"|"medium"|"high"}\n'
+        "- confidence: 'high' if official restaurant nutrition data was found; "
+        "'medium' if third-party nutrition databases are cited; "
+        "'low' if no reliable source was found\n"
+        "- reasoning: one sentence citing the source"
+    ),
+}
+
+
+def build_intake_prompt(text: str, previous_text: str | None = None, lang: str = "de") -> list[dict]:
+    """Parse a raw note into categorised lists for parallel dispatch."""
+    if previous_text:
+        if lang == "de":
+            user = f'Vorherige Notiz: "{previous_text}"\nAktuelle Notiz: "{text}"'
+        else:
+            user = f'Previous note: "{previous_text}"\nCurrent note: "{text}"'
+    else:
+        user = text
+    return [{"role": "system", "content": _INTAKE_SYSTEM[lang]}, {"role": "user", "content": user}]
+
+
+def build_normed_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Ask for per-100g macros for a single food ingredient."""
+    return [{"role": "system", "content": _NORMED_SYSTEM[lang]}, {"role": "user", "content": item}]
+
+
+def build_compound_normed_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Ask for per-100g macros for a compound dish as typically prepared."""
+    return [{"role": "system", "content": _COMPOUND_NORMED_SYSTEM[lang]}, {"role": "user", "content": item}]
+
+
+def build_portion_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Ask for a gram estimate of the described portion."""
+    return [{"role": "system", "content": _PORTION_SYSTEM[lang]}, {"role": "user", "content": item}]
+
+
+def build_restaurant_search_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Perplexity search query for a branded restaurant item's nutrition."""
+    if lang == "de":
+        user = f"{item} — Nährwerte Kalorien offizielle Angaben"
+    else:
+        user = f"{item} — nutrition calories official data"
+    return [{"role": "user", "content": user}]
+
+
+def build_restaurant_extract_prompt(item: str, search_result: str, lang: str = "de") -> list[dict]:
+    """Ask Gemini to parse search prose into a RestaurantExtract."""
+    if lang == "de":
+        user = f'Restaurantgericht: "{item}"\n\nSuchergebnis:\n{search_result}'
+    else:
+        user = f'Restaurant item: "{item}"\n\nSearch result:\n{search_result}'
+    return [
+        {"role": "system", "content": _RESTAURANT_EXTRACT_SYSTEM[lang]},
+        {"role": "user", "content": user},
+    ]

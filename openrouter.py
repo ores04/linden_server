@@ -2,7 +2,7 @@ import os
 
 import openai
 from dotenv import load_dotenv
-from posthog.ai.openai import AsyncOpenAI
+from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 from posthog import Posthog
 

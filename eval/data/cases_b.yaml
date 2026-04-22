@@ -1,20 +1,121 @@
-cases:
-  - name: "B_001"
-    inputs:
-      text: "Schnitzel mit Pommes"
-      previous_text: null
-    expected_output: null
-    metadata:
-      category: "B"
-      expected_route: "determine_agent"
-      ground_truth:
-        kcal: 750
-        carbs_g: 55.0
-        fat_g: 35.0
-        protein_g: 40.0
-      tolerance:
-        kcal: 80
-        carbs_g: 10.0
-        fat_g: 8.0
-        protein_g: 8.0
-      notes: "Typical German restaurant Schnitzel, no quantity specified — portion inference required"
+# Chilli con Carne Test Cases — Category B (Portion Inference & Search Agent)
+
+- name: "B_CCC_001"
+  inputs:
+    text: "eine kleine Portion Chilli con Carne"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 320
+      carbs_g: 28.0
+      fat_g: 10.0
+      protein_g: 25.0
+    tolerance:
+      kcal: 60
+      carbs_g: 7.0
+      fat_g: 4.0
+      protein_g: 6.0
+    notes: "Small portion (~250g) inferred from 'kleine'. Standard chilli con carne with beans and minced beef."
+
+- name: "B_CCC_002"
+  inputs:
+    text: "eine große Portion Chilli con Carne"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 620
+      carbs_g: 55.0
+      fat_g: 20.0
+      protein_g: 48.0
+    tolerance:
+      kcal: 80
+      carbs_g: 10.0
+      fat_g: 6.0
+      protein_g: 8.0
+    notes: "Large portion (~500g) inferred from 'große'. Same base recipe, doubled quantity."
+
+- name: "B_CCC_003"
+  inputs:
+    text: "Chilli con Carne"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 470
+      carbs_g: 40.0
+      fat_g: 15.0
+      protein_g: 36.0
+    tolerance:
+      kcal: 100
+      carbs_g: 12.0
+      fat_g: 6.0
+      protein_g: 10.0
+    notes: "No quantity or size given — agent must infer a standard restaurant portion (~380g). Higher tolerance due to ambiguity."
+
+- name: "B_CCC_004"
+  inputs:
+    text: "Chilli con Carne mit Reis"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 680
+      carbs_g: 90.0
+      fat_g: 15.0
+      protein_g: 38.0
+    tolerance:
+      kcal: 100
+      carbs_g: 15.0
+      fat_g: 5.0
+      protein_g: 8.0
+    notes: "Standard portion of chilli (~300g) with a typical rice side (~150g cooked). Carb load significantly higher."
+
+- name: "B_CCC_005"
+  inputs:
+    text: "vegetarisches Chilli con Carne"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 360
+      carbs_g: 52.0
+      fat_g: 7.0
+      protein_g: 18.0
+    tolerance:
+      kcal: 70
+      carbs_g: 10.0
+      fat_g: 4.0
+      protein_g: 5.0
+    notes: "Vegetarian variant — no minced beef, extra legumes (lentils/chickpeas). Lower fat, higher carbs than meat version."
+
+- name: "B_CCC_007"
+  inputs:
+    text: "400g Chilli con Carne mit Brötchen mit Butter"
+    previous_text: null
+  expected_output: null
+  metadata:
+    category: "B"
+    expected_route: "search_agent"
+    ground_truth:
+      kcal: 870
+      carbs_g: 75.0
+      fat_g: 35.0
+      protein_g: 48.0
+    tolerance:
+      kcal: 100
+      carbs_g: 12.0
+      fat_g: 8.0
+      protein_g: 8.0
+    notes: "Explicit 400g chilli (~500 kcal) + 1 standard Brötchen (~55g, ~150 kcal) + typical butter serving (~10g, ~75 kcal). Agent must handle multi-component meal with one explicit and two inferred quantities."

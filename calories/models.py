@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -13,13 +13,14 @@ class ProcessNoteRequest(BaseModel):
 
 
 class FoodComponent(BaseModel):
-    """Per-food-item breakdown produced by the multiple_clearly_defined_foods tool."""
+    """Per-food-item breakdown from parallel sub-agents."""
     item: str
     calories: int
     protein: float
     fat: float
     carbs: float
     reasoning: str
+    source: Literal["singular", "compound", "restaurant", "inferred"]
 
 
 class FoodNutriResponse(BaseModel):
@@ -29,7 +30,7 @@ class FoodNutriResponse(BaseModel):
     fat: float
     carbs: float
     reasoning: str
-    source: Literal["direct", "inferred", "search", "recipe"]
+    source: Literal["singular", "compound", "restaurant", "inferred", "mixed"]
     components: list[FoodComponent] | None = None
 
 
@@ -54,29 +55,54 @@ class WaterNutriResponse(BaseModel):
     source: Literal["direct", "estimated"]
 
 
-NutriResponse = Annotated[
-    FoodNutriResponse | WorkoutNutriResponse | WaterNutriResponse,
-    Field(discriminator="type"),
-]
+class ComposedNutriResponse(BaseModel):
+    """Top-level response returned by process_note."""
+    food: FoodNutriResponse | None = None
+    workout: WorkoutNutriResponse | None = None
+    water: WaterNutriResponse | None = None
 
 
-# Internal shapes — used to validate structured JSON returned by LLMs
+# ── New internal shapes for parallel pipeline ──────────────────────────────────
 
-class ClassifyResponse(BaseModel):
-    """Gemini's answer to: is the note about food intake, physical exercise, or water intake?"""
-    input_class: Literal["food", "workout", "water"]
+class ParsedNote(BaseModel):
+    """Output of the intake agent — categorised items before parallel dispatch."""
+    restaurant_items: list[str]
+    compound_items: list[str]
+    singular_items: list[str]
+    water: list[str]
+    workout: str | None
+    edit_delta: str | None
+
+
+class NormedEstimate(BaseModel):
+    """Per-100g nutritional values for a food item."""
+    calories_per_100g: float
+    protein_per_100g: float
+    fat_per_100g: float
+    carbs_per_100g: float
     reasoning: str
 
 
-class DetermineWaterResponse(BaseModel):
-    """Gemini's answer to: how much water was consumed?"""
-    amount_ml: int
+class PortionEstimate(BaseModel):
+    """Estimated serving size for a food item."""
+    grams: float
+    confidence: Literal["low", "medium", "high"]
     reasoning: str
-    source: Literal["direct", "estimated"]
+
+
+class RestaurantExtract(BaseModel):
+    """Structured nutrition for a branded/chain menu item extracted from search prose."""
+    calories: int
+    protein: float
+    fat: float
+    carbs: float
+    reasoning: str
+    confidence: Literal["low", "medium", "high"]
+
 
 
 class InferCaloriesResponse(BaseModel):
-    """Gemini's answer to: can the new calorie count be inferred from the edit?"""
+    """Used by infer_agent: can the new calorie count be inferred from the edit?"""
     can_infer: bool
     calories: int | None
     protein: float | None
@@ -85,33 +111,8 @@ class InferCaloriesResponse(BaseModel):
     reasoning: str
 
 
-class DetermineCaloriesResponse(BaseModel):
-    """Gemini's answer to: can calories be determined directly, or is a search needed?"""
-    can_determine: bool
-    calories: int | None
-    protein: float | None
-    fat: float | None
-    carbs: float | None
+class DetermineWaterResponse(BaseModel):
+    """Used by water_agent: how much water was consumed?"""
+    amount_ml: int
     reasoning: str
-    search_query: str | None
-    search_type: Literal["restaurant", "recipe"] | None = None
-    portion_size: float = 1.0
-    components: list[FoodComponent] | None = None
-
-
-class ExtractCaloriesResponse(BaseModel):
-    """Gemini's answer after receiving Perplexity's search result."""
-    calories: int
-    protein: float
-    fat: float
-    carbs: float
-    reasoning: str
-
-
-class _MultiFoodToolResult(BaseModel):
-    """Internal: returned to the LLM after the multi-food tool runs."""
-    total_calories: int
-    total_protein: float
-    total_fat: float
-    total_carbs: float
-    per_item_summary: str
+    source: Literal["direct", "estimated"]

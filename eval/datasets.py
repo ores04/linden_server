@@ -23,7 +23,20 @@ def _load_raw_cases() -> list[dict]:
     for stem in _CATEGORY_FILES:
         path = _DATA_DIR / f"{stem}.yaml"
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        raw_cases.extend(data.get("cases") or [])
+        if data is None:
+            continue
+        if isinstance(data, dict):
+            cases = data.get("cases") or []
+        elif isinstance(data, list):
+            # Support legacy files that use a top-level YAML list.
+            cases = data
+        else:
+            raise ValueError(f"Unsupported YAML shape in {path.name}: {type(data).__name__}")
+
+        if not isinstance(cases, list):
+            raise ValueError(f"Invalid 'cases' format in {path.name}: expected a list")
+
+        raw_cases.extend(cases)
     return raw_cases
 
 

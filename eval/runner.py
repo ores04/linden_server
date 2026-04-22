@@ -23,7 +23,7 @@ from pydantic_evals.evaluators.llm_as_a_judge import set_default_judge_model
 
 set_default_judge_model("openrouter:google/gemini-3-flash-preview")
 
-from calories.models import FoodNutriResponse, ProcessNoteRequest
+from calories.models import ProcessNoteRequest
 from calories.service import process_note
 from eval.datasets import build_dataset, per_category_report
 from eval.models import FoodLogInput, FoodLogOutput
@@ -31,15 +31,19 @@ from eval.models import FoodLogInput, FoodLogOutput
 _RESULTS_DIR = Path(__file__).parent / "results"
 
 _SOURCE_TO_ROUTE: dict[str, Literal["infer_agent", "determine_agent", "search_agent", "clarify"]] = {
-    "inferred": "infer_agent",
-    "direct": "determine_agent",
-    "search": "search_agent",
+    "singular":   "determine_agent",
+    "compound":   "determine_agent",
+    "restaurant": "search_agent",
+    "inferred":   "infer_agent",
+    "mixed":      "determine_agent",
 }
 
 _SOURCE_TO_CONFIDENCE = {
-    "direct": 0.9,
-    "inferred": 0.85,
-    "search": 0.7,
+    "singular":   0.9,
+    "compound":   0.85,
+    "restaurant": 0.8,
+    "inferred":   0.85,
+    "mixed":      0.8,
 }
 
 
@@ -50,17 +54,18 @@ async def task(inp: FoodLogInput) -> FoodLogOutput:
     except HTTPException as exc:
         raise RuntimeError(f"Pipeline error {exc.status_code}: {exc.detail}") from exc
 
-    if not isinstance(result, FoodNutriResponse):
-        raise RuntimeError(f"Expected food response, got {result.type!r}")
+    if result.food is None:
+        raise RuntimeError("Pipeline returned no food response")
 
+    food = result.food
     return FoodLogOutput(
-        kcal=float(result.calories),
-        carbs_g=result.carbs,
-        fat_g=result.fat,
-        protein_g=result.protein,
-        route_used=_SOURCE_TO_ROUTE.get(result.source, "determine_agent"),
+        kcal=float(food.calories),
+        carbs_g=food.carbs,
+        fat_g=food.fat,
+        protein_g=food.protein,
+        route_used=_SOURCE_TO_ROUTE.get(food.source, "determine_agent"),
         portion_assumptions={},
-        confidence=_SOURCE_TO_CONFIDENCE.get(result.source, 0.75),
+        confidence=_SOURCE_TO_CONFIDENCE.get(food.source, 0.75),
     )
 
 

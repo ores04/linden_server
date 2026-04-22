@@ -82,49 +82,6 @@ def build_water_prompt(text: str, lang: str = "de") -> list[dict]:
     return [{"role": "system", "content": _WATER_SYSTEM[lang]}, {"role": "user", "content": text}]
 
 
-def build_workout_agent_prompt(text: str, weight_kg: float | None, lang: str = "de") -> list[dict]:
-    """
-    System + user message for the workout sub-LLM that uses tools to calculate burn.
-    """
-    if lang == "de":
-        weight_note = (
-            f"Nutzergewicht: {weight_kg} kg."
-            if weight_kg is not None
-            else "Nutzergewicht unbekannt; 70 kg als Standardwert verwenden."
-        )
-        system = (
-            "Du bist ein Fitness-Kalorienrechner. Deine Aufgabe ist es, die VERBRANNTEN Kalorien "
-            "(nicht aufgenommenen) des beschriebenen Trainings zu schätzen. Verwende die bereitgestellten "
-            f"Tools für genaue Berechnungen.\n{weight_note}\n"
-            "Antworte nach Verwendung der Tools NUR mit gültigem JSON:\n"
-            '{"calories_burned": integer, "reasoning": string, '
-            '"source": "calculated" | "estimated", "exercise_type": string, '
-            '"duration_minutes": integer | null}\n'
-            "- source: 'calculated' wenn ein Tool verwendet wurde, 'estimated' wenn geschätzt\n"
-            "- exercise_type: z. B. 'laufen', 'radfahren', 'krafttraining'\n"
-            "- reasoning: ein Satz mit Erklärung des Ergebnisses"
-        )
-    else:
-        weight_note = (
-            f"User weight: {weight_kg} kg."
-            if weight_kg is not None
-            else "User weight unknown; use 70 kg as default."
-        )
-        system = (
-            "You are a fitness calorie calculator. Your task is to estimate calories BURNED "
-            "(not consumed) by the described workout. Use the provided tools to calculate "
-            f"accurately.\n{weight_note}\n"
-            "After using the appropriate tool(s), respond ONLY with valid JSON:\n"
-            '{"calories_burned": integer, "reasoning": string, '
-            '"source": "calculated" | "estimated", "exercise_type": string, '
-            '"duration_minutes": integer | null}\n'
-            "- source: 'calculated' if you used a tool, 'estimated' if you had to guess\n"
-            "- exercise_type: e.g. 'running', 'cycling', 'strength_training'\n"
-            "- reasoning: one sentence explaining the result"
-        )
-    return [{"role": "system", "content": system}, {"role": "user", "content": text}]
-
-
 # ── New prompt builders for parallel pipeline ──────────────────────────────────
 
 _INTAKE_SYSTEM: dict[str, str] = {

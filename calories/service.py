@@ -17,6 +17,7 @@ from calories.models import (
     FoodNutriResponse,
     ProcessNoteRequest,
     WaterNutriResponse,
+    WorkoutNutriResponse,
 )
 from log_events import ErrorEvent, emit
 
@@ -48,7 +49,7 @@ async def process_note(req: ProcessNoteRequest) -> ComposedNutriResponse:
     # ── Parallel fan-out ───────────────────────────────────────────────────────
     has_food = bool(parsed.singular_items or parsed.compound_items or parsed.restaurant_items)
 
-    food_result, water_result, workout_result = await asyncio.gather(
+    raw = await asyncio.gather(
         _handle_food_items(parsed.singular_items, parsed.compound_items, parsed.restaurant_items)
         if has_food else _noop(),
         _handle_water(parsed.water) if parsed.water else _noop(),
@@ -56,11 +57,23 @@ async def process_note(req: ProcessNoteRequest) -> ComposedNutriResponse:
         return_exceptions=True,
     )
 
-    for result in (food_result, water_result, workout_result):
-        if isinstance(result, Exception):
-            if isinstance(result, HTTPException):
-                raise result
-            raise HTTPException(status_code=502, detail=str(result)) from result
+    # Log every failure before raising the first one (#6)
+    first_exc: Exception | None = None
+    for r in raw:
+        if isinstance(r, Exception):
+            emit(ErrorEvent(state="fan_out", detail=str(r)))
+            if first_exc is None:
+                first_exc = r
+    if first_exc is not None:
+        if isinstance(first_exc, HTTPException):
+            raise first_exc
+        raise HTTPException(status_code=502, detail=str(first_exc)) from first_exc
+
+    food_result, water_result, workout_result = raw
+
+    # Guard against fully-empty response (#2)
+    if food_result is None and water_result is None and workout_result is None:
+        raise HTTPException(status_code=422, detail="Note could not be parsed into any recognised category")
 
     return ComposedNutriResponse(
         food=food_result,
@@ -85,7 +98,18 @@ async def _handle_food_items(
         *[estimate_compound_item(item) for item in compound],
         *[estimate_restaurant_item(item) for item in restaurant],
     ]
-    components: list[FoodComponent] = list(await asyncio.gather(*tasks))
+    # Per-item error isolation: failed items are logged and skipped (#1)
+    raw = await asyncio.gather(*tasks, return_exceptions=True)
+
+    components: list[FoodComponent] = []
+    for item_result in raw:
+        if isinstance(item_result, Exception):
+            emit(ErrorEvent(state="food_item", detail=str(item_result)))
+        else:
+            components.append(item_result)
+
+    if not components:
+        raise HTTPException(status_code=502, detail="All food item agents failed")
 
     total_calories = sum(c.calories for c in components)
     total_protein = round(sum(c.protein for c in components), 1)
@@ -118,7 +142,7 @@ async def _handle_water(water_items: list[str]) -> WaterNutriResponse:
     )
 
 
-async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> object:
+async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> WorkoutNutriResponse:  # #5
     try:
         return await run_workout_agent(
             text=workout_text,

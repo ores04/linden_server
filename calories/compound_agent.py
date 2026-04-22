@@ -7,8 +7,17 @@ from pydantic_ai import Agent
 
 from calories._agent_base import MODEL_GEMINI_FLASH_LITE, make_agent, run_agent
 from calories.models import FoodComponent, NormedEstimate, PortionEstimate
-from calories.prompts import build_compound_normed_prompt, build_portion_prompt
-from calories.singular_agent import _portion_agent  # shared singleton
+from calories.prompts import build_compound_normed_prompt
+
+
+@lru_cache(maxsize=1)
+def _portion_agent() -> Agent[None, PortionEstimate]:
+    return make_agent(
+        MODEL_GEMINI_FLASH_LITE,
+        output_type=PortionEstimate,
+        name="calories.compound.portion",
+        retries=2,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -34,7 +43,6 @@ _COMPOUND_PORTION_INSTRUCTIONS = (
 
 async def estimate_compound_item(item: str) -> FoodComponent:
     normed_msgs = build_compound_normed_prompt(item)
-    portion_msgs = build_portion_prompt(item)
 
     normed, portion = await asyncio.gather(
         run_agent(
@@ -48,7 +56,7 @@ async def estimate_compound_item(item: str) -> FoodComponent:
             _portion_agent(),
             step="compound.portion",
             model_name=MODEL_GEMINI_FLASH_LITE,
-            user_prompt=portion_msgs[1]["content"],
+            user_prompt=item,
             instructions=_COMPOUND_PORTION_INSTRUCTIONS,
         ),
     )

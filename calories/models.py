@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from calories.workout.models import SessionType
+
 
 class ProcessNoteRequest(BaseModel):
     text: str
@@ -46,6 +48,7 @@ class WorkoutNutriResponse(BaseModel):
     clarification_needed: bool = False
     clarification_question: str | None = None
     tools_used: list[str] = Field(default_factory=list)
+    session_type: SessionType | None = None
 
 
 class WaterNutriResponse(BaseModel):

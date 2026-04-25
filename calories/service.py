@@ -11,6 +11,7 @@ from calories.restaurant_agent import estimate_restaurant_item
 from calories.singular_agent import estimate_singular_item
 from calories.water_agent import estimate_water_note
 from calories.workout.agent import run_workout_agent
+from calories.workout.session_classifier import classify_session
 from calories.models import (
     ComposedNutriResponse,
     FoodComponent,
@@ -144,13 +145,18 @@ async def _handle_water(water_items: list[str]) -> WaterNutriResponse:
 
 async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> WorkoutNutriResponse:  # #5
     try:
-        return await run_workout_agent(
-            text=workout_text,
-            weight_kg=req.user_weight_kg,
-            age=req.user_age,
-            sex=req.user_sex,
-            height_cm=req.user_height_cm,
+        calorie_result, classification = await asyncio.gather(
+            run_workout_agent(
+                text=workout_text,
+                weight_kg=req.user_weight_kg,
+                age=req.user_age,
+                sex=req.user_sex,
+                height_cm=req.user_height_cm,
+            ),
+            classify_session(workout_text),
         )
+        calorie_result.session_type = classification.session_type
+        return calorie_result
     except HTTPException:
         raise
     except Exception as exc:

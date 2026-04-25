@@ -2,6 +2,26 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+SessionType = Literal[
+    "gym",
+    "run",
+    "bike",
+    "swim",
+    "hike",
+    "row",
+    "hyrox_race_simulation",
+    "yoga",
+    "sports",
+    "rest",
+    "mixed",
+    "other",
+]
+
+
+class SessionClassification(BaseModel):
+    session_type: SessionType
+    confidence: Literal["high", "medium", "low"]
+
 
 class CalorieEstimate(BaseModel):
     kcal_min: int

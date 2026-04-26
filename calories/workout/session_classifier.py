@@ -25,6 +25,8 @@ classify it into exactly one of the following session types:
 - sports: Team or racket sports (football, basketball, tennis, squash, badminton, volleyball, etc.)
 - rest: Rest day, active recovery, light walk, foam rolling only
 - mixed: Two or more distinct modalities clearly described (e.g. "45 min run + 30 min weights")
+- checkin: Morning readiness or check-in note with no active training; may report sleep quality,
+  mood, energy level, soreness, or injury status without describing a workout session
 - other: Genuinely unrecognisable or ambiguous
 
 Rules:

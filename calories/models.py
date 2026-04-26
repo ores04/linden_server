@@ -2,7 +2,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from calories.workout.checkin_extraction_agent import CheckinExtractionResult
 from calories.workout.models import SessionType
+from calories.workout.training_extraction_agent import TrainingExtractionResult
 
 
 class ProcessNoteRequest(BaseModel):
@@ -49,6 +51,8 @@ class WorkoutNutriResponse(BaseModel):
     clarification_question: str | None = None
     tools_used: list[str] = Field(default_factory=list)
     session_type: SessionType | None = None
+    training_extraction: TrainingExtractionResult | None = None
+    checkin_extraction: CheckinExtractionResult | None = None
 
 
 class WaterNutriResponse(BaseModel):

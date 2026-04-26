@@ -14,6 +14,7 @@ SessionType = Literal[
     "sports",
     "rest",
     "mixed",
+    "checkin",
     "other",
 ]
 

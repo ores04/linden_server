@@ -11,7 +11,12 @@ from calories.restaurant_agent import estimate_restaurant_item
 from calories.singular_agent import estimate_singular_item
 from calories.water_agent import estimate_water_note
 from calories.workout.agent import run_workout_agent
+from calories.workout.checkin_extraction_agent import extract_checkin_data
 from calories.workout.session_classifier import classify_session
+from calories.workout.training_extraction_agent import (
+    TrainingExtractionRequest,
+    extract_training_data,
+)
 from calories.models import (
     ComposedNutriResponse,
     FoodComponent,
@@ -143,6 +148,11 @@ async def _handle_water(water_items: list[str]) -> WaterNutriResponse:
     )
 
 
+_TRAINING_SESSION_TYPES = frozenset({
+    "gym", "run", "bike", "swim", "hike", "row",
+    "hyrox_race_simulation", "yoga", "sports", "mixed",
+})
+
 async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> WorkoutNutriResponse:  # #5
     try:
         calorie_result, classification = await asyncio.gather(
@@ -156,6 +166,34 @@ async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> Workout
             classify_session(workout_text),
         )
         calorie_result.session_type = classification.session_type
+
+        session_type = classification.session_type
+        is_training = session_type in _TRAINING_SESSION_TYPES
+        is_checkin = session_type in ("checkin", "mixed")
+
+        extraction_tasks: dict[str, object] = {}
+        if is_training:
+            extraction_tasks["training"] = extract_training_data(
+                TrainingExtractionRequest(
+                    note_content=workout_text,
+                    session_type=session_type,
+                )
+            )
+        if is_checkin:
+            extraction_tasks["checkin"] = extract_checkin_data(workout_text)
+
+        if extraction_tasks:
+            extraction_results = await asyncio.gather(
+                *extraction_tasks.values(), return_exceptions=True
+            )
+            for key, res in zip(extraction_tasks.keys(), extraction_results):
+                if isinstance(res, Exception):
+                    emit(ErrorEvent(state=f"{key}_extraction", detail=str(res)))
+                elif key == "training":
+                    calorie_result.training_extraction = res  # type: ignore[assignment]
+                else:
+                    calorie_result.checkin_extraction = res  # type: ignore[assignment]
+
         return calorie_result
     except HTTPException:
         raise

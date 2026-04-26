@@ -8,9 +8,24 @@ from pydantic_ai import Agent
 from pydantic_ai.exceptions import UserError
 
 from calories.workout.models import SessionType
+from calories.workout.workout_consts import (
+    BUCKET_LOOKUP,
+    CNS_COMPOUND_EXERCISE_THRESHOLD,
+    CNS_COMPOUND_INCREMENT,
+    CNS_HIGH_RPE_INCREMENT,
+    CNS_HIGH_RPE_MAX_COUNT,
+    CNS_HIGH_RPE_THRESHOLD,
+    CNS_MODIFIER_BASE,
+    CNS_MODIFIER_CAP,
+    CNS_SESSION_PE_INCREMENT,
+    CNS_SESSION_PE_THRESHOLD,
+    DISTANCE_LOAD_DIVISOR,
+    TENDON_LOAD_FRACTION,
+    TIME_LOAD_PER_MINUTE,
+)
 from log_events import ErrorEvent, emit
 
-MODEL_GEMINI_FLASH = "openrouter:google/gemini-2.5-flash-preview"
+MODEL_GEMINI_FLASH = "openrouter:google/gemini-3.0-flash-preview"
 _MODEL_SETTINGS = {"temperature": 0.0}
 
 
@@ -63,55 +78,6 @@ class TrainingExtractionResult(BaseModel):
     muscular_data: dict
 
 
-# Maps canonical exercise name → bucket and eccentric coefficient.
-# Python post-processing applies this lookup; AI bucket assignments are used as fallback only.
-BUCKET_LOOKUP: dict[str, dict[str, object]] = {
-    # Posterior chain (eccentric 1.4–1.6)
-    "romanian deadlift": {"bucket": "posterior", "eccentric": 1.5},
-    "rdl": {"bucket": "posterior", "eccentric": 1.5},
-    "deadlift": {"bucket": "posterior", "eccentric": 1.4},
-    "good morning": {"bucket": "posterior", "eccentric": 1.5},
-    "glute bridge": {"bucket": "posterior", "eccentric": 1.4},
-    "hip thrust": {"bucket": "posterior", "eccentric": 1.5},
-    "kettlebell swing": {"bucket": "posterior", "eccentric": 1.4},
-    "back extension": {"bucket": "posterior", "eccentric": 1.5},
-    "nordic curl": {"bucket": "posterior", "eccentric": 1.6},
-    # Quad/knee dominant (eccentric 1.2–1.4)
-    "squat": {"bucket": "quad_knee", "eccentric": 1.3},
-    "front squat": {"bucket": "quad_knee", "eccentric": 1.3},
-    "bulgarian split squat": {"bucket": "quad_knee", "eccentric": 1.4},
-    "lunge": {"bucket": "quad_knee", "eccentric": 1.3},
-    "leg press": {"bucket": "quad_knee", "eccentric": 1.2},
-    "step up": {"bucket": "quad_knee", "eccentric": 1.3},
-    "sled push": {"bucket": "quad_knee", "eccentric": 1.2},
-    "wall ball": {"bucket": "quad_knee", "eccentric": 1.2},
-    "burpee broad jump": {"bucket": "quad_knee", "eccentric": 1.2},
-    "sandbag lunge": {"bucket": "quad_knee", "eccentric": 1.3},
-    # Upper pull / back (eccentric 1.1–1.2)
-    "pull up": {"bucket": "upper_back", "eccentric": 1.2},
-    "pull-up": {"bucket": "upper_back", "eccentric": 1.2},
-    "chin up": {"bucket": "upper_back", "eccentric": 1.2},
-    "chin-up": {"bucket": "upper_back", "eccentric": 1.2},
-    "row": {"bucket": "upper_back", "eccentric": 1.1},
-    "lat pulldown": {"bucket": "upper_back", "eccentric": 1.1},
-    "skierg": {"bucket": "upper_back", "eccentric": 1.0},
-    "ski erg": {"bucket": "upper_back", "eccentric": 1.0},
-    # Upper push / front (eccentric 1.0–1.1)
-    "bench press": {"bucket": "upper_front", "eccentric": 1.1},
-    "overhead press": {"bucket": "upper_front", "eccentric": 1.0},
-    "push up": {"bucket": "upper_front", "eccentric": 1.0},
-    "push-up": {"bucket": "upper_front", "eccentric": 1.0},
-    "dip": {"bucket": "upper_front", "eccentric": 1.1},
-    # CNS/full body (eccentric 1.0)
-    "clean": {"bucket": "cns", "eccentric": 1.0},
-    "snatch": {"bucket": "cns", "eccentric": 1.0},
-    "thruster": {"bucket": "cns", "eccentric": 1.0},
-    "farmers carry": {"bucket": "cns", "eccentric": 1.0},
-    "farmer's carry": {"bucket": "cns", "eccentric": 1.0},
-    "sled pull": {"bucket": "cns", "eccentric": 1.0},
-    "rowing machine": {"bucket": "cns", "eccentric": 1.0},
-    "assault bike": {"bucket": "cns", "eccentric": 1.0},
-}
 
 _SYSTEM_PROMPT = """\
 You are a training load extraction engine. Given a workout note, extract structured data.
@@ -184,11 +150,11 @@ def calculate_raw_load(exercise: ExtractedExercise) -> float:
 
     dur_val = exercise.duration_seconds.value
     if isinstance(dur_val, (int, float)) and float(dur_val) > 0:
-        return float(dur_val) / 60.0 * 10.0
+        return float(dur_val) / 60.0 * TIME_LOAD_PER_MINUTE
 
     dist_val = exercise.distance_meters.value
     if isinstance(dist_val, (int, float)) and float(dist_val) > 0:
-        return float(dist_val) / 100.0
+        return float(dist_val) / DISTANCE_LOAD_DIVISOR
 
     return 0.0
 
@@ -201,25 +167,85 @@ def calculate_cns_modifier(
 
     Base 1.0, capped at 1.5.
     """
-    modifier = 1.0
+    modifier = CNS_MODIFIER_BASE
 
     high_rpe_count = sum(
         1 for ex in exercises
-        if isinstance(ex.rpe.value, (int, float)) and float(ex.rpe.value) >= 8
+        if isinstance(ex.rpe.value, (int, float)) and float(ex.rpe.value) >= CNS_HIGH_RPE_THRESHOLD
     )
-    modifier += min(high_rpe_count, 3) * 0.1
+    modifier += min(high_rpe_count, CNS_HIGH_RPE_MAX_COUNT) * CNS_HIGH_RPE_INCREMENT
 
     compound_posterior_quad = sum(
         1 for ex in exercises
         if ex.primary_bucket in ("posterior", "quad_knee")
     )
-    if compound_posterior_quad > 3:
-        modifier += 0.15
+    if compound_posterior_quad > CNS_COMPOUND_EXERCISE_THRESHOLD:
+        modifier += CNS_COMPOUND_INCREMENT
 
-    if session_perceived_effort is not None and session_perceived_effort >= 8:
-        modifier += 0.1
+    if session_perceived_effort is not None and session_perceived_effort >= CNS_SESSION_PE_THRESHOLD:
+        modifier += CNS_SESSION_PE_INCREMENT
 
-    return min(modifier, 1.5)
+    return min(modifier, CNS_MODIFIER_CAP)
+
+
+def _apply_bucket_lookup(exercise: ExtractedExercise) -> None:
+    name = exercise.exercise_name.lower().strip()
+    if name in BUCKET_LOOKUP:
+        entry = BUCKET_LOOKUP[name]
+        exercise.primary_bucket = entry["bucket"]  # type: ignore[assignment]
+        exercise.eccentric_coefficient = float(entry["eccentric"])  # type: ignore[arg-type]
+        exercise.bucket_confidence = 1.0
+
+
+def _calculate_loads(exercise: ExtractedExercise) -> None:
+    raw = calculate_raw_load(exercise)
+    exercise.raw_load = raw if raw > 0 else None
+    exercise.muscle_load = raw * exercise.eccentric_coefficient if raw > 0 else None
+    exercise.tendon_load = raw * exercise.eccentric_coefficient * TENDON_LOAD_FRACTION if raw > 0 else None
+
+
+def _calculate_overall_confidence(extracted: TrainingExtractionResult) -> float:
+    all_confidences: list[float] = []
+    for field_name in ("duration_minutes", "avg_hr", "max_hr", "distance_km", "perceived_effort"):
+        ev: ExtractedValue = getattr(extracted, field_name)
+        all_confidences.append(ev.confidence)
+    for ex in extracted.exercises:
+        for field_name in ("sets", "reps", "weight_kg", "duration_seconds", "distance_meters", "rpe"):
+            ev = getattr(ex, field_name)
+            all_confidences.append(ev.confidence)
+        all_confidences.append(ex.bucket_confidence)
+    return sum(all_confidences) / len(all_confidences) if all_confidences else 0.0
+
+
+def _calculate_confidence_per_bucket(exercises: list[ExtractedExercise]) -> dict[str, float]:
+    bucket_conf_lists: dict[str, list[float]] = {}
+    for ex in exercises:
+        if ex.primary_bucket:
+            bucket_conf_lists.setdefault(ex.primary_bucket, []).append(ex.bucket_confidence)
+    return {b: sum(v) / len(v) for b, v in bucket_conf_lists.items()}
+
+
+def _build_cardiac_data(extracted: TrainingExtractionResult) -> dict:
+    return {
+        "avg_hr": extracted.avg_hr.value,
+        "max_hr": extracted.max_hr.value,
+        "distance_km": extracted.distance_km.value,
+        "duration_minutes": extracted.duration_minutes.value,
+    }
+
+
+def _build_muscular_data(exercises: list[ExtractedExercise]) -> dict[str, list[dict]]:
+    muscular: dict[str, list[dict]] = {}
+    for ex in exercises:
+        bucket = ex.primary_bucket or "unknown"
+        muscular.setdefault(bucket, []).append({
+            "exercise": ex.exercise_name,
+            "raw_load": ex.raw_load,
+            "muscle_load": ex.muscle_load,
+            "tendon_load": ex.tendon_load,
+            "rpe": ex.rpe.value,
+        })
+    return muscular
 
 
 async def extract_training_data(request: TrainingExtractionRequest) -> TrainingExtractionResult:
@@ -227,69 +253,18 @@ async def extract_training_data(request: TrainingExtractionRequest) -> TrainingE
         result = await _extraction_agent.run(request.note_content)
         extracted = result.output
 
-        # Apply BUCKET_LOOKUP and calculate loads for each exercise
         for exercise in extracted.exercises:
-            name = exercise.exercise_name.lower().strip()
-            if name in BUCKET_LOOKUP:
-                entry = BUCKET_LOOKUP[name]
-                exercise.primary_bucket = entry["bucket"]  # type: ignore[assignment]
-                exercise.eccentric_coefficient = float(entry["eccentric"])  # type: ignore[arg-type]
-                exercise.bucket_confidence = 1.0
+            _apply_bucket_lookup(exercise)
+            _calculate_loads(exercise)
 
-            raw = calculate_raw_load(exercise)
-            exercise.raw_load = raw if raw > 0 else None
-            exercise.muscle_load = raw * exercise.eccentric_coefficient if raw > 0 else None
-            exercise.tendon_load = raw * exercise.eccentric_coefficient * 0.6 if raw > 0 else None
-
-        # CNS modifier
         pe_val = extracted.perceived_effort.value
         session_pe = float(pe_val) if isinstance(pe_val, (int, float)) else None
         extracted.cns_modifier = calculate_cns_modifier(extracted.exercises, session_pe)
 
-        # Overall confidence: weighted average of all ExtractedValue confidence fields
-        all_confidences: list[float] = []
-        for field_name in ("duration_minutes", "avg_hr", "max_hr", "distance_km", "perceived_effort"):
-            ev: ExtractedValue = getattr(extracted, field_name)
-            all_confidences.append(ev.confidence)
-        for ex in extracted.exercises:
-            for field_name in ("sets", "reps", "weight_kg", "duration_seconds", "distance_meters", "rpe"):
-                ev = getattr(ex, field_name)
-                all_confidences.append(ev.confidence)
-            all_confidences.append(ex.bucket_confidence)
-        extracted.overall_confidence = (
-            sum(all_confidences) / len(all_confidences) if all_confidences else 0.0
-        )
-
-        # Confidence per bucket: average bucket_confidence of exercises in each bucket
-        bucket_conf_lists: dict[str, list[float]] = {}
-        for ex in extracted.exercises:
-            if ex.primary_bucket:
-                bucket_conf_lists.setdefault(ex.primary_bucket, []).append(ex.bucket_confidence)
-        extracted.confidence_per_bucket = {
-            b: sum(v) / len(v) for b, v in bucket_conf_lists.items()
-        }
-
-        # Cardiac data subset
-        extracted.cardiac_data = {
-            "avg_hr": extracted.avg_hr.value,
-            "max_hr": extracted.max_hr.value,
-            "distance_km": extracted.distance_km.value,
-            "duration_minutes": extracted.duration_minutes.value,
-        }
-
-        # Muscular data: per-bucket exercise summaries
-        muscular: dict[str, list[dict]] = {}
-        for ex in extracted.exercises:
-            bucket = ex.primary_bucket or "unknown"/
-            muscular.setdefault(bucket, []).append({
-                "exercise": ex.exercise_name,
-                "raw_load": ex.raw_load,
-                "muscle_load": ex.muscle_load,
-                "tendon_load": ex.tendon_load,
-                "rpe": ex.rpe.value,
-            })
-        extracted.muscular_data = muscular
-
+        extracted.overall_confidence = _calculate_overall_confidence(extracted)
+        extracted.confidence_per_bucket = _calculate_confidence_per_bucket(extracted.exercises)
+        extracted.cardiac_data = _build_cardiac_data(extracted)
+        extracted.muscular_data = _build_muscular_data(extracted.exercises)
         extracted.extraction_version = request.extraction_version
         return extracted
 

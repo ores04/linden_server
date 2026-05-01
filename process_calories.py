@@ -365,15 +365,17 @@ async def calculate_onboarding_targets(req: OnboardingTargetsRequest) -> Onboard
     else:
         intake_target = tdee
 
-    # Macros
+    # Macros — protein anchored to body weight (1.5–2 g/kg), fat & carbs % of intake
     if req.goal == "lose":
-        protein_pct, fat_pct, carb_pct = 0.35, 0.30, 0.35
+        protein_g = req.weight_kg * 2.0
+        fat_pct, carb_pct = 0.30, 0.35
     elif req.goal == "gain":
-        protein_pct, fat_pct, carb_pct = 0.30, 0.25, 0.45
+        protein_g = req.weight_kg * 1.75
+        fat_pct, carb_pct = 0.25, 0.45
     else:
-        protein_pct, fat_pct, carb_pct = 0.30, 0.30, 0.40
+        protein_g = req.weight_kg * 1.6
+        fat_pct, carb_pct = 0.30, 0.40
 
-    protein_g = (intake_target * protein_pct) / 4
     fat_g = (intake_target * fat_pct) / 9
     carb_g = (intake_target * carb_pct) / 4
 

@@ -9,3 +9,78 @@ GET http://127.0.0.1:8000/hello/User
 Accept: application/json
 
 ###
+
+# Authorization header is optional when DISABLE_AUTH=true is set in .env
+
+### Create Notion issue
+POST http://127.0.0.1:8000/issues
+Content-Type: application/json
+Authorization: Bearer {{auth_token}}
+
+{
+  "title": "Manual test issue from PyCharm",
+  "description": "Testing POST /issues from the JetBrains HTTP client.",
+  "severity": "high",
+  "source": "web",
+  "app_version": "dev-local",
+  "platform": "web",
+  "metadata": {
+    "screen": "settings",
+    "reproduction_steps": [
+      "Start the local FastAPI server",
+      "Run this request from test_main.http"
+    ]
+  }
+}
+
+###
+
+### List public Notion issues
+GET http://127.0.0.1:8000/issues?page_size=10
+Accept: application/json
+
+###
+
+### Exercise extraction — strength session
+POST http://127.0.0.1:8000/calories/process-note
+Content-Type: application/json
+#Authorization: Bearer {{auth_token}}
+
+{
+  "text": "Trained legs today. RDLs 4x8 @ 90kg RPE 8, bulgarian split squats 3x10 @ 30kg each side, leg press 3x12 @ 120kg, nordic curls 3x6 bodyweight. Felt pretty beat up after the RDLs.",
+  "user_weight_kg": 80,
+  "user_age": 28,
+  "user_sex": "male",
+  "user_height_cm": 180
+}
+
+###
+
+### Exercise extraction — cardio / mixed session
+POST http://127.0.0.1:8000/calories/process-note
+Content-Type: application/json
+#Authorization: Bearer {{auth_token}}
+
+{
+  "text": "45 min run, avg HR 155 max 172, ~8km. Finished with 3 sets of pull-ups x10 and 3x12 overhead press @ 60kg RPE 7.",
+  "user_weight_kg": 80,
+  "user_age": 28,
+  "user_sex": "male",
+  "user_height_cm": 180
+}
+
+###
+
+### Process voice note — requires audio file
+POST http://127.0.0.1:8000/notes/process-voice
+Authorization: Bearer {{auth_token}}
+
+# Note: When using file-based testing in JetBrains REST client, you need to use multipart/form-data
+# Use the following format or provide an actual audio file path:
+# Content-Disposition: form-data; name="audio"; filename="audio.wav"
+#
+# Form parameters:
+# - audio: audio file (required)
+# - locale: language code (default: "en", e.g., "de", "fr")
+# - timezone: timezone string (optional, e.g., "Europe/Berlin")
+# - recorded_at: ISO timestamp (optional, e.g., "2026-05-01T12:00:00Z")

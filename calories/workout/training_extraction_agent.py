@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import Literal, cast
+from typing import Literal
 
-from fastapi import HTTPException
 from pydantic import BaseModel
-from pydantic_ai import Agent
-from pydantic_ai.exceptions import UserError
 
-from calories.workout.models import SessionType
+from calories._agent_base import make_agent, run_agent
+from calories.workout.models import BucketTotal, SessionType
 from calories.workout.workout_consts import (
     BUCKET_LOOKUP,
     CNS_COMPOUND_EXERCISE_THRESHOLD,
@@ -23,15 +21,20 @@ from calories.workout.workout_consts import (
     TENDON_LOAD_FRACTION,
     TIME_LOAD_PER_MINUTE,
 )
-from log_events import ErrorEvent, emit
 
-MODEL_GEMINI_FLASH = "openrouter:google/gemini-3.0-flash-preview"
-_MODEL_SETTINGS = {"temperature": 0.0}
+MODEL_GEMINI_FLASH = "openrouter:google/gemini-3-flash-preview"
+
+PRIMARY_BUCKET_WEIGHT = 0.75
+SECONDARY_BUCKET_WEIGHT = 0.25
+
+AMBIGUITY_PENALTY_PER_FLAG = 0.05
+MAX_AMBIGUITY_PENALTY = 0.20
 
 
 class TrainingExtractionRequest(BaseModel):
     note_content: str
     session_type: SessionType
+    user_weight_kg: float | None = None
     extraction_version: str = "1.0.0"
 
 
@@ -58,6 +61,10 @@ class ExtractedExercise(BaseModel):
     raw_load: float | None
     muscle_load: float | None
     tendon_load: float | None
+    primary_muscle_load: float | None = None
+    primary_tendon_load: float | None = None
+    secondary_muscle_load: float | None = None
+    secondary_tendon_load: float | None = None
     bucket_confidence: float
 
 
@@ -76,6 +83,10 @@ class TrainingExtractionResult(BaseModel):
     ambiguity_flags: list[str]
     cardiac_data: dict
     muscular_data: dict
+    bucket_totals: dict[str, BucketTotal] = {}
+    total_muscle_load: float = 0.0
+    total_tendon_load: float = 0.0
+    total_raw_load: float = 0.0
 
 
 
@@ -113,27 +124,19 @@ EXTRACTION RULES:
 Output only valid JSON matching the schema. No preamble, no markdown, no explanation.
 """
 
-_extraction_agent = cast(
-    Agent[None, TrainingExtractionResult],
-    cast(
-        object,
-        Agent(  # type: ignore[arg-type]
-            MODEL_GEMINI_FLASH,
-            output_type=TrainingExtractionResult,
-            name="calories.training_extraction",
-            retries=2,
-            model_settings=_MODEL_SETTINGS,
-            system_prompt=_SYSTEM_PROMPT,
-            instrument=True,
-        ),
-    ),
+_extraction_agent = make_agent(
+    MODEL_GEMINI_FLASH,
+    output_type=TrainingExtractionResult,
+    name="calories.training_extraction",
+    retries=2,
 )
 
 
-def calculate_raw_load(exercise: ExtractedExercise) -> float:
+def calculate_raw_load(exercise: ExtractedExercise, user_weight_kg: float | None = None) -> float:
     """Compute raw training load for a single exercise.
 
-    Priority: weighted (sets × reps × weight_kg) → time-based → distance-based.
+    Priority: weighted (sets × reps × weight_kg) → time-based → distance-based →
+    bodyweight (sets × reps × user_weight_kg).
     Returns 0 if insufficient data.
     """
     sets_val = exercise.sets.value
@@ -155,6 +158,17 @@ def calculate_raw_load(exercise: ExtractedExercise) -> float:
     dist_val = exercise.distance_meters.value
     if isinstance(dist_val, (int, float)) and float(dist_val) > 0:
         return float(dist_val) / DISTANCE_LOAD_DIVISOR
+
+    # Bodyweight fallback: use user's bodyweight as the load
+    if (
+        isinstance(sets_val, (int, float))
+        and isinstance(reps_val, (int, float))
+        and float(sets_val) > 0
+        and float(reps_val) > 0
+        and user_weight_kg is not None
+        and user_weight_kg > 0
+    ):
+        return float(sets_val) * float(reps_val) * user_weight_kg
 
     return 0.0
 
@@ -197,11 +211,29 @@ def _apply_bucket_lookup(exercise: ExtractedExercise) -> None:
         exercise.bucket_confidence = 1.0
 
 
-def _calculate_loads(exercise: ExtractedExercise) -> None:
-    raw = calculate_raw_load(exercise)
+def _calculate_loads(exercise: ExtractedExercise, user_weight_kg: float | None = None) -> None:
+    raw = calculate_raw_load(exercise, user_weight_kg)
     exercise.raw_load = raw if raw > 0 else None
-    exercise.muscle_load = raw * exercise.eccentric_coefficient if raw > 0 else None
-    exercise.tendon_load = raw * exercise.eccentric_coefficient * TENDON_LOAD_FRACTION if raw > 0 else None
+    muscle = raw * exercise.eccentric_coefficient if raw > 0 else None
+    tendon = muscle * TENDON_LOAD_FRACTION if muscle is not None else None
+    exercise.muscle_load = muscle
+    exercise.tendon_load = tendon
+
+    has_secondary = bool(exercise.secondary_bucket)
+    if muscle is not None:
+        if has_secondary:
+            exercise.primary_muscle_load = muscle * PRIMARY_BUCKET_WEIGHT
+            exercise.secondary_muscle_load = muscle * SECONDARY_BUCKET_WEIGHT
+        else:
+            exercise.primary_muscle_load = muscle
+            exercise.secondary_muscle_load = 0.0
+    if tendon is not None:
+        if has_secondary:
+            exercise.primary_tendon_load = tendon * PRIMARY_BUCKET_WEIGHT
+            exercise.secondary_tendon_load = tendon * SECONDARY_BUCKET_WEIGHT
+        else:
+            exercise.primary_tendon_load = tendon
+            exercise.secondary_tendon_load = 0.0
 
 
 def _calculate_overall_confidence(extracted: TrainingExtractionResult) -> float:
@@ -214,7 +246,9 @@ def _calculate_overall_confidence(extracted: TrainingExtractionResult) -> float:
             ev = getattr(ex, field_name)
             all_confidences.append(ev.confidence)
         all_confidences.append(ex.bucket_confidence)
-    return sum(all_confidences) / len(all_confidences) if all_confidences else 0.0
+    base_confidence = sum(all_confidences) / len(all_confidences) if all_confidences else 0.0
+    ambiguity_penalty = min(len(extracted.ambiguity_flags) * AMBIGUITY_PENALTY_PER_FLAG, MAX_AMBIGUITY_PENALTY)
+    return max(0.0, base_confidence - ambiguity_penalty)
 
 
 def _calculate_confidence_per_bucket(exercises: list[ExtractedExercise]) -> dict[str, float]:
@@ -223,6 +257,57 @@ def _calculate_confidence_per_bucket(exercises: list[ExtractedExercise]) -> dict
         if ex.primary_bucket:
             bucket_conf_lists.setdefault(ex.primary_bucket, []).append(ex.bucket_confidence)
     return {b: sum(v) / len(v) for b, v in bucket_conf_lists.items()}
+
+
+_ALL_ROLLUP_BUCKETS = ("posterior", "quad_knee", "upper", "cns")
+
+
+def _normalize_rollup_bucket(bucket: str | None) -> str | None:
+    if bucket in ("upper_front", "upper_back"):
+        return "upper"
+    return bucket
+
+
+def _calculate_bucket_totals(exercises: list[ExtractedExercise]) -> dict[str, BucketTotal]:
+    acc: dict[str, dict] = {
+        b: {"muscle_load": 0.0, "tendon_load": 0.0, "exercise_count": 0, "rpe_vals": [], "conf_vals": []}
+        for b in _ALL_ROLLUP_BUCKETS
+    }
+
+    for ex in exercises:
+        rpe_val = ex.rpe.value
+        rpe_ok = ex.rpe.source != "missing" and isinstance(rpe_val, (int, float))
+
+        pb_key = _normalize_rollup_bucket(ex.primary_bucket)
+        if pb_key and pb_key in acc:
+            pb = acc[pb_key]
+            pb["muscle_load"] += ex.primary_muscle_load or 0.0
+            pb["tendon_load"] += ex.primary_tendon_load or 0.0
+            pb["exercise_count"] += 1
+            if rpe_ok:
+                pb["rpe_vals"].append(float(rpe_val))  # type: ignore[arg-type]
+            pb["conf_vals"].append(ex.bucket_confidence)
+
+        sb_key = _normalize_rollup_bucket(ex.secondary_bucket)
+        if sb_key and sb_key in acc:
+            sb = acc[sb_key]
+            sb["muscle_load"] += ex.secondary_muscle_load or 0.0
+            sb["tendon_load"] += ex.secondary_tendon_load or 0.0
+            sb["exercise_count"] += 1
+            if rpe_ok:
+                sb["rpe_vals"].append(float(rpe_val))  # type: ignore[arg-type]
+            sb["conf_vals"].append(ex.bucket_confidence)
+
+    return {
+        b: BucketTotal(
+            muscle_load=v["muscle_load"],
+            tendon_load=v["tendon_load"],
+            exercise_count=v["exercise_count"],
+            avg_rpe=sum(v["rpe_vals"]) / len(v["rpe_vals"]) if v["rpe_vals"] else None,
+            avg_confidence=sum(v["conf_vals"]) / len(v["conf_vals"]) if v["conf_vals"] else 0.0,
+        )
+        for b, v in acc.items()
+    }
 
 
 def _build_cardiac_data(extracted: TrainingExtractionResult) -> dict:
@@ -249,30 +334,30 @@ def _build_muscular_data(exercises: list[ExtractedExercise]) -> dict[str, list[d
 
 
 async def extract_training_data(request: TrainingExtractionRequest) -> TrainingExtractionResult:
-    try:
-        result = await _extraction_agent.run(request.note_content)
-        extracted = result.output
+    extracted = await run_agent(
+        _extraction_agent,
+        step="training_extraction",
+        model_name=MODEL_GEMINI_FLASH,
+        user_prompt=request.note_content,
+        instructions=_SYSTEM_PROMPT,
+    )
 
-        for exercise in extracted.exercises:
-            _apply_bucket_lookup(exercise)
-            _calculate_loads(exercise)
+    for exercise in extracted.exercises:
+        _apply_bucket_lookup(exercise)
+        _calculate_loads(exercise, request.user_weight_kg)
 
-        pe_val = extracted.perceived_effort.value
-        session_pe = float(pe_val) if isinstance(pe_val, (int, float)) else None
-        extracted.cns_modifier = calculate_cns_modifier(extracted.exercises, session_pe)
+    extracted.total_muscle_load = sum(ex.muscle_load or 0.0 for ex in extracted.exercises)
+    extracted.total_tendon_load = sum(ex.tendon_load or 0.0 for ex in extracted.exercises)
+    extracted.total_raw_load = sum(ex.raw_load or 0.0 for ex in extracted.exercises)
+    extracted.bucket_totals = _calculate_bucket_totals(extracted.exercises)
 
-        extracted.overall_confidence = _calculate_overall_confidence(extracted)
-        extracted.confidence_per_bucket = _calculate_confidence_per_bucket(extracted.exercises)
-        extracted.cardiac_data = _build_cardiac_data(extracted)
-        extracted.muscular_data = _build_muscular_data(extracted.exercises)
-        extracted.extraction_version = request.extraction_version
-        return extracted
+    pe_val = extracted.perceived_effort.value
+    session_pe = float(pe_val) if isinstance(pe_val, (int, float)) else None
+    extracted.cns_modifier = calculate_cns_modifier(extracted.exercises, session_pe)
 
-    except UserError as exc:
-        emit(ErrorEvent(state="training_extraction", detail=str(exc)))
-        raise HTTPException(status_code=500, detail="Training extraction agent configuration error") from exc
-    except HTTPException:
-        raise
-    except Exception as exc:
-        emit(ErrorEvent(state="training_extraction", detail=str(exc)))
-        raise HTTPException(status_code=502, detail="Training extraction agent error") from exc
+    extracted.overall_confidence = _calculate_overall_confidence(extracted)
+    extracted.confidence_per_bucket = _calculate_confidence_per_bucket(extracted.exercises)
+    extracted.cardiac_data = _build_cardiac_data(extracted)
+    extracted.muscular_data = _build_muscular_data(extracted.exercises)
+    extracted.extraction_version = request.extraction_version
+    return extracted

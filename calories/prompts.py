@@ -102,11 +102,14 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Beschreibe die Nettoänderung in einem Satz auf Deutsch, "
         "z. B. 'Grammmenge verdoppelt von 100g auf 200g'. Sonst null.\n\n"
         "Regeln:\n"
-        "1. Jeder Eintrag gehört zu genau einer Kategorie.\n"
+        "1. Jeder Eintrag gehört zu genau einer Kategorie — AUSNAHME: kalorienhaltige Getränke (siehe Regel 6).\n"
         "2. Trenne eine Mahlzeit mit mehreren Bestandteilen in einzelne Einträge auf.\n"
         "3. Wenn kein previous_text angegeben ist, ist edit_delta immer null.\n"
         "4. Wenn previous_text und aktuelle Notiz inhaltlich identisch sind, ist edit_delta null.\n"
-        "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback)."
+        "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback).\n"
+        "6. Kalorienhaltige Getränke (z. B. Cola, Saft, Milch, Bier, Energy Drinks, Sportgetränke) "
+        "gehören sowohl zu singular_items (für Kalorienerfassung) als auch zu water (für Flüssigkeitszufuhr). "
+        "Füge den Eintrag in beide Listen ein."
     ),
     "en": (
         "You are a nutrition assistant that parses a user note into structured categories.\n"
@@ -125,11 +128,14 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Describe the net change in one sentence, e.g. 'gram amount doubled from 100g to 200g'. "
         "Otherwise null.\n\n"
         "Rules:\n"
-        "1. Every item belongs to exactly one category.\n"
+        "1. Every item belongs to exactly one category — EXCEPT caloric beverages (see rule 6).\n"
         "2. Split a meal with multiple components into separate entries.\n"
         "3. If no previous_text is provided, edit_delta is always null.\n"
         "4. If previous_text and current note are substantively identical, edit_delta is null.\n"
-        "5. When edit_delta is set, the lists may still be populated (as a fallback)."
+        "5. When edit_delta is set, the lists may still be populated (as a fallback).\n"
+        "6. Caloric beverages (e.g. cola, juice, milk, beer, energy drinks, sports drinks) "
+        "belong to BOTH singular_items (for calorie tracking) AND water (for hydration tracking). "
+        "Add the item to both lists."
     ),
 }
 

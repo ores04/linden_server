@@ -177,6 +177,7 @@ async def _handle_workout(workout_text: str, req: ProcessNoteRequest) -> Workout
                 TrainingExtractionRequest(
                     note_content=workout_text,
                     session_type=session_type,
+                    user_weight_kg=req.user_weight_kg,
                 )
             )
         if is_checkin:

@@ -1,20 +1,20 @@
 cases:
-  - name: "E_001"
+  - name: "E_issue_1"
     inputs:
-      text: "Vollkornbrot mit Butter und Käse"
+      text: "Cappochino mit Hafermilch (200ml)"
       previous_text: null
     expected_output: null
     metadata:
       category: "E"
       expected_route: "determine_agent"
       ground_truth:
-        kcal: 320
-        carbs_g: 30.0
-        fat_g: 15.0
-        protein_g: 12.0
+        kcal: 105
+        carbs_g: 14
+        fat_g: 4
+        protein_g: 2
       tolerance:
-        kcal: 50
-        carbs_g: 7.0
-        fat_g: 5.0
-        protein_g: 4.0
-      notes: "Wholemeal bread with butter and cheese, typical German breakfast, portion inference needed"
+        kcal: 10
+        carbs_g: 2
+        fat_g: 1
+        protein_g: 1
+      notes: "User input includes a specific drink with a specific milk type and volume. Determine_agent should identify this as a common café item and provide nutritional estimates based on typical values for a cappuccino with oat milk."

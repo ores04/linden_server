@@ -8,8 +8,12 @@ import pytest
 _env_patch = patch.dict(os.environ, {
     "SUPABASE_URL": "https://test.supabase.co",
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role-key",
+    "DISABLE_AUTH": "false",
     "OPENROUTER_API_KEY": "test-openrouter-key",
     "REVENUECAT_WEBHOOK_SECRET": "test-revenuecat-secret",
+    "NOTION_API_KEY": "test-notion-key",
+    "NOTION_ISSUES_DATA_SOURCE_ID": "test-data-source-id",
+    "NOTION_VERSION": "2026-03-11",
 })
 _supabase_patch = patch("supabase.create_client", return_value=MagicMock())
 

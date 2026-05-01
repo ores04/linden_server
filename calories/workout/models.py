@@ -66,6 +66,14 @@ class CalorieAndRecovery(BaseModel):
     recovery_delta: RecoveryDelta
 
 
+class BucketTotal(BaseModel):
+    muscle_load: float
+    tendon_load: float
+    exercise_count: int
+    avg_rpe: float | None
+    avg_confidence: float
+
+
 class WorkoutAgentFinalResponse(BaseModel):
     """Structured output returned by the PydanticAI workout agent after tool use."""
 

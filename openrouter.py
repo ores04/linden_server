@@ -1,5 +1,8 @@
+import base64
 import os
+from typing import Any
 
+import httpx
 import openai
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
@@ -14,6 +17,7 @@ JSON_FORMAT = {"type": "json_object"}
 load_dotenv()
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 posthog = Posthog(
     "phc_wEysGAvDGAmiPDgATXnGmubkp8mqMUTf9eU5JFnQnPCJ",
@@ -25,11 +29,11 @@ class OpenRouterClient:
     def __init__(self):
         self._client = AsyncOpenAI(
             api_key=OPENROUTER_API_KEY,
-            base_url="https://openrouter.ai/api/v1",
+            base_url=OPENROUTER_BASE_URL,
         )
         self._embed_client = openai.AsyncOpenAI(
             api_key=OPENROUTER_API_KEY,
-            base_url="https://openrouter.ai/api/v1",
+            base_url=OPENROUTER_BASE_URL,
         )
 
     async def chat(
@@ -72,6 +76,48 @@ class OpenRouterClient:
     async def embed(self, texts: list[str], model: str = "openai/text-embedding-3-small") -> list[list[float]]:
         response = await self._embed_client.embeddings.create(model=model, input=texts)
         return [item.embedding for item in response.data]
+
+    async def transcribe_audio(
+        self,
+        *,
+        model: str,
+        data: bytes,
+        audio_format: str,
+        language: str | None = None,
+    ) -> str:
+        payload: dict[str, Any] = {
+            "model": model,
+            "input_audio": {
+                "data": base64.b64encode(data).decode("ascii"),
+                "format": audio_format,
+            },
+        }
+        if language is not None:
+            payload["language"] = language
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(
+                f"{OPENROUTER_BASE_URL}/audio/transcriptions",
+                headers={
+                    "Authorization": f"Bearer {_openrouter_api_key()}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+
+        response.raise_for_status()
+        result = response.json()
+        text = result.get("text")
+        if not isinstance(text, str):
+            raise RuntimeError("OpenRouter transcription response did not include text.")
+        return text
+
+
+def _openrouter_api_key() -> str:
+    api_key = os.getenv("OPENROUTER_API_KEY") or OPENROUTER_API_KEY
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY must be configured.")
+    return api_key
 
 
 router_client = OpenRouterClient()

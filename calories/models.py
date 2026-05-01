@@ -42,7 +42,7 @@ class WorkoutNutriResponse(BaseModel):
     type: Literal["workout"] = "workout"
     kcal_min: int
     kcal_max: int
-    method_used: Literal["hr", "volume", "met"]
+    method_used: Literal["hr", "volume", "met", "llm"]
     confidence: Literal["high", "medium", "low"]
     protein_g: int
     carbs_g: int

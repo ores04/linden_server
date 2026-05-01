@@ -1,5 +1,4 @@
 import json
-import os
 from typing import Any
 
 from fastapi import HTTPException, UploadFile, status
@@ -50,8 +49,7 @@ async def process_voice_note(
     try:
         transcript = await transcribe_audio(
             data,
-            filename=audio.filename or f"voice-note.{extension}",
-            content_type=audio.content_type,
+            audio_format=extension,
             locale=locale,
         )
     except HTTPException:
@@ -101,20 +99,15 @@ async def process_voice_note(
 async def transcribe_audio(
     data: bytes,
     *,
-    filename: str,
-    content_type: str | None,
+    audio_format: str,
     locale: str,
 ) -> str:
-    response = await router_client._client.audio.transcriptions.create(
+    return await router_client.transcribe_audio(
         model=VOICE_TRANSCRIPTION_MODEL,
-        file=(filename, data, content_type or "application/octet-stream"),
+        data=data,
+        audio_format=audio_format,
         language=_transcription_language(locale),
-        response_format="json",
     )
-    text = getattr(response, "text", None)
-    if text is None and isinstance(response, dict):
-        text = response.get("text")
-    return str(text or "")
 
 
 async def _read_limited_upload(audio: UploadFile) -> bytes:

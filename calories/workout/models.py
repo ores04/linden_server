@@ -27,7 +27,7 @@ class SessionClassification(BaseModel):
 class CalorieEstimate(BaseModel):
     kcal_min: int
     kcal_max: int
-    method_used: Literal["hr", "volume", "met"]
+    method_used: Literal["hr", "volume", "met", "llm"]
     confidence: Literal["high", "medium", "low"]
 
 

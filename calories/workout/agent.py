@@ -7,6 +7,7 @@ from pydantic_ai.exceptions import UserError
 
 from calories.models import WorkoutNutriResponse
 from calories.workout.constants import get_closest_met_value
+from calories.workout.fallback_agent import run_fallback_agent
 from calories.workout.models import (
     CalorieAndRecovery,
     CalorieEstimate,
@@ -318,6 +319,24 @@ async def run_workout_agent(
         raise HTTPException(status_code=500, detail="Workout agent configuration error") from exc
     except HTTPException:
         raise
-    except Exception as exc:
-        emit(ErrorEvent(state="workout_processing", detail=str(exc)))
-        raise HTTPException(status_code=502, detail="Workout agent error") from exc
+    except Exception as primary_exc:
+        emit(ErrorEvent(state="workout_agent_primary_failed", detail=str(primary_exc)))
+        try:
+            r = await run_fallback_agent(text, weight_kg=weight_kg, age=age, sex=sex)
+            est = r.calorie_estimate
+            rec = r.recovery_delta
+            return WorkoutNutriResponse(
+                kcal_min=est.kcal_min,
+                kcal_max=est.kcal_max,
+                method_used=est.method_used,
+                confidence=est.confidence,
+                protein_g=rec.protein_g,
+                carbs_g=rec.carbs_g,
+                recovery_reasoning=rec.reasoning,
+                clarification_needed=r.clarification_needed,
+                clarification_question=r.clarification_question,
+                tools_used=[],
+            )
+        except Exception as fallback_exc:
+            emit(ErrorEvent(state="workout_agent_fallback_failed", detail=str(fallback_exc)))
+            raise HTTPException(status_code=502, detail="Workout agent error") from primary_exc

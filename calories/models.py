@@ -8,6 +8,11 @@ from calories.workout.training_extraction_agent import TrainingExtractionResult
 
 
 class ProcessNoteRequest(BaseModel):
+    """Deprecated legacy request model.
+
+    Use ProcessNotePipelineInputModel from calories.process_note.models for new
+    code. Remove this once POST /calories/process-note is retired.
+    """
     text: str
     previous_text: str | None = None
     user_weight_kg: float | None = None
@@ -32,6 +37,7 @@ class FoodComponent(BaseModel):
 
 
 class FoodNutriResponse(BaseModel):
+    """Deprecated legacy food response model for POST /calories/process-note."""
     type: Literal["food"] = "food"
     calories: int
     protein: float
@@ -43,6 +49,7 @@ class FoodNutriResponse(BaseModel):
 
 
 class WorkoutNutriResponse(BaseModel):
+    """Deprecated legacy workout response model for POST /calories/process-note."""
     type: Literal["workout"] = "workout"
     kcal_min: int
     kcal_max: int
@@ -63,6 +70,7 @@ class WorkoutNutriResponse(BaseModel):
 
 
 class WaterNutriResponse(BaseModel):
+    """Deprecated legacy water response model for POST /calories/process-note."""
     type: Literal["water"] = "water"
     amount_ml: int
     reasoning: str
@@ -70,7 +78,7 @@ class WaterNutriResponse(BaseModel):
 
 
 class ComposedNutriResponse(BaseModel):
-    """Top-level response returned by process_note."""
+    """Deprecated top-level response returned by legacy process_note."""
     food: FoodNutriResponse | None = None
     workout: WorkoutNutriResponse | None = None
     water: WaterNutriResponse | None = None

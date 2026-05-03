@@ -101,6 +101,20 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "unterscheidet (z. B. andere Grammmenge, andere Portionsanzahl). "
         "Beschreibe die Nettoänderung in einem Satz auf Deutsch, "
         "z. B. 'Grammmenge verdoppelt von 100g auf 200g'. Sonst null.\n\n"
+        "Jeder Eintrag in restaurant_items, compound_items und singular_items muss ein JSON-Objekt sein "
+        "mit folgenden Feldern:\n"
+        '- "item": die Lebensmittelbeschreibung als String (wie bisher)\n'
+        '- "carb_type": "fast", "slow" oder "mixed"\n'
+        "  Schnelle Kohlenhydrate (fast): Gels, Banane, weißer Reis, Sportgetränke, Energy Chews, "
+        "Datteln, Fruchtsaft, Weißbrot, Gummibärchen, Honig, Süßigkeiten, Wassermelone, Reiswaffeln\n"
+        "  Langsame Kohlenhydrate (slow): Haferflocken, Pasta, Süßkartoffel, Hülsenfrüchte, "
+        "Vollkornreis, Vollkornbrot, Quinoa, Linsen, Kichererbsen, Gerste\n"
+        "  Gemischt (mixed): Gerichte mit schnellen und langsamen Quellen, oder unklare Einzelzutaten\n"
+        '- "fast_carb_flag": true wenn carb_type "fast" ist, sonst false\n'
+        '- "intra_session_flag": true wenn die Notiz andeutet, dass das Lebensmittel WÄHREND einer '
+        "Trainingseinheit konsumiert wurde (Signalwörter: 'während', 'mid-run', 'zwischen den Sätzen', "
+        "'auf dem Rad', 'bei km X', 'bei Meile X', 'während des Laufs', 'mid-session', 'on the bike'); "
+        "sonst false\n\n"
         "Regeln:\n"
         "1. Jeder Eintrag gehört zu genau einer Kategorie — AUSNAHME: kalorienhaltige Getränke (siehe Regel 6).\n"
         "2. Trenne eine Mahlzeit mit mehreren Bestandteilen in einzelne Einträge auf.\n"
@@ -109,7 +123,12 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback).\n"
         "6. Kalorienhaltige Getränke (z. B. Cola, Saft, Milch, Bier, Energy Drinks, Sportgetränke) "
         "gehören sowohl zu singular_items (für Kalorienerfassung) als auch zu water (für Flüssigkeitszufuhr). "
-        "Füge den Eintrag in beide Listen ein."
+        "Füge den Eintrag in beide Listen ein.\n\n"
+        "Beispiele:\n"
+        '- "Gel bei km 20 genommen" → {"item": "Gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
+        '- "1 Banane vor dem Lauf" → {"item": "1 Banane", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'
+        '- "Schüssel Haferflocken zum Frühstück" → {"item": "Schüssel Haferflocken", "carb_type": "slow", "fast_carb_flag": false, "intra_session_flag": false}\n'
+        '- "Reis mit Hähnchen nach dem Training" → {"item": "Reis mit Hähnchen", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}'
     ),
     "en": (
         "You are a nutrition assistant that parses a user note into structured categories.\n"
@@ -127,6 +146,19 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "(e.g. different gram amount, different portion count). "
         "Describe the net change in one sentence, e.g. 'gram amount doubled from 100g to 200g'. "
         "Otherwise null.\n\n"
+        "Each entry in restaurant_items, compound_items, and singular_items must be a JSON object with:\n"
+        '- "item": the food description string (as before)\n'
+        '- "carb_type": "fast", "slow", or "mixed"\n'
+        "  fast: gels, banana, white rice, sports drinks, energy chews, dates, fruit juice, "
+        "white bread, gummy bears, honey, candy, watermelon, rice cakes\n"
+        "  slow: oats, pasta, sweet potato, legumes, brown rice, whole grain bread, "
+        "quinoa, lentils, chickpeas, barley\n"
+        "  mixed: meals combining fast and slow sources, or unclear single ingredients\n"
+        '- "fast_carb_flag": true if carb_type is "fast", otherwise false\n'
+        '- "intra_session_flag": true if the note implies the food was consumed DURING exercise '
+        "(signals: 'during', 'mid-run', 'mid-session', 'between sets', 'on the bike', "
+        "'at km X', 'at mile X', or similar phrasing indicating consumption during exercise); "
+        "otherwise false\n\n"
         "Rules:\n"
         "1. Every item belongs to exactly one category — EXCEPT caloric beverages (see rule 6).\n"
         "2. Split a meal with multiple components into separate entries.\n"
@@ -135,7 +167,12 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "5. When edit_delta is set, the lists may still be populated (as a fallback).\n"
         "6. Caloric beverages (e.g. cola, juice, milk, beer, energy drinks, sports drinks) "
         "belong to BOTH singular_items (for calorie tracking) AND water (for hydration tracking). "
-        "Add the item to both lists."
+        "Add the item to both lists.\n\n"
+        "Examples:\n"
+        '- "took a gel at km 20" → {"item": "gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
+        '- "1 banana before the run" → {"item": "1 banana", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'
+        '- "bowl of oats for breakfast" → {"item": "bowl of oats", "carb_type": "slow", "fast_carb_flag": false, "intra_session_flag": false}\n'
+        '- "rice and chicken post workout" → {"item": "rice and chicken", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}'
     ),
 }
 

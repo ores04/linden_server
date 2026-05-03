@@ -29,6 +29,9 @@ class WorkoutDeps:
     user_age: int | None
     user_sex: Literal["male", "female"] | None
     user_height_cm: float | None
+    lthr: float | None = None
+    last_avg_hr: float | None = None
+    last_duration_minutes: float | None = None
     tools_used: list[str] = field(default_factory=list)
 
 
@@ -72,7 +75,18 @@ def _workout_system_prompt(ctx: RunContext[WorkoutDeps]) -> str:
         "4. Each calorie tool returns both calories and recovery macros — no separate recovery tool call needed.\n"
         "5. Always tell the user which calculation method was used and why.\n"
         "6. Report calories as a range (kcal_min–kcal_max). Never give a single point value.\n"
-        "7. Recovery output: protein and carbs only — do not mention fat.\n\n"
+        "7. Recovery output: protein and carbs only — do not mention fat.\n"
+        "8. Zone distribution — estimate z1_z2_minutes, z3_minutes, z4_z5_minutes from the "
+        "workout description. Rules:\n"
+        "   - Strength/gym sessions with no cardio component: return all three as null.\n"
+        "   - Cardio or mixed sessions: estimate minutes per zone. Sum should equal total duration.\n"
+        "   - If there is insufficient information to estimate zones, return all three as null.\n"
+        "   Examples:\n"
+        '     "easy 45 min run zone 2"           → z1_z2=45, z3=0, z4_z5=0\n'
+        '     "tempo run 30 min"                  → z1_z2=5, z3=20, z4_z5=5\n'
+        '     "10 rounds Cindy, felt gassed"      → z1_z2=5, z3=10, z4_z5=15\n'
+        '     "heavy squat session, 5x5 at 90%"  → all null\n'
+        '     "hyrox race simulation"             → z1_z2=5, z3=20, z4_z5=35\n\n'
         f"User profile: {weight_note} {age_note} {sex_note} {height_note}"
     )
 
@@ -230,6 +244,8 @@ async def calculate_hr_calories(
     Returns a ±15% calorie range plus recovery macros.
     """
     ctx.deps.tools_used.append("calculate_hr_calories")
+    ctx.deps.last_avg_hr = avg_hr
+    ctx.deps.last_duration_minutes = duration_minutes
     weight = user_weight_kg or ctx.deps.user_weight_kg or _DEFAULT_WEIGHT_KG
     age = user_age or ctx.deps.user_age or _DEFAULT_AGE
     sex = user_sex or ctx.deps.user_sex
@@ -282,6 +298,22 @@ def select_calculation_method(exercise: ParsedExercise) -> str:
     raise ValueError("insufficient_data")
 
 
+# ── Zone distribution helper ───────────────────────────────────────────────────
+
+def _derive_zone_minutes(
+    avg_hr: float,
+    duration_minutes: float,
+    lthr: float,
+) -> tuple[float | None, float | None, float | None]:
+    """Assign 100% of session duration to the dominant zone based on avg_hr vs LTHR."""
+    if avg_hr < 0.89 * lthr:
+        return duration_minutes, 0.0, 0.0
+    elif avg_hr <= 1.00 * lthr:
+        return 0.0, duration_minutes, 0.0
+    else:
+        return 0.0, 0.0, duration_minutes
+
+
 # ── Public entry point ─────────────────────────────────────────────────────────
 
 async def run_workout_agent(
@@ -290,6 +322,7 @@ async def run_workout_agent(
     age: int | None = None,
     sex: Literal["male", "female"] | None = None,
     height_cm: float | None = None,
+    lthr: float | None = None,
 ) -> WorkoutNutriResponse:
     try:
         deps = WorkoutDeps(
@@ -297,11 +330,30 @@ async def run_workout_agent(
             user_age=age,
             user_sex=sex,
             user_height_cm=height_cm,
+            lthr=lthr,
         )
         result = await _workout_agent.run(text, deps=deps)
         r = result.output
         est = r.calorie_estimate
         rec = r.recovery_delta
+
+        # Resolve zone distribution
+        z1_z2: float | None = None
+        z3: float | None = None
+        z4_z5: float | None = None
+        if deps.last_avg_hr is not None and deps.last_duration_minutes is not None:
+            effective_lthr = deps.lthr
+            if effective_lthr is None:
+                max_hr = 220 - (age or _DEFAULT_AGE)
+                effective_lthr = 0.80 * max_hr
+            z1_z2, z3, z4_z5 = _derive_zone_minutes(
+                deps.last_avg_hr, deps.last_duration_minutes, effective_lthr
+            )
+        else:
+            z1_z2 = r.z1_z2_minutes
+            z3 = r.z3_minutes
+            z4_z5 = r.z4_z5_minutes
+
         return WorkoutNutriResponse(
             kcal_min=est.kcal_min,
             kcal_max=est.kcal_max,
@@ -313,6 +365,9 @@ async def run_workout_agent(
             clarification_needed=r.clarification_needed,
             clarification_question=r.clarification_question,
             tools_used=deps.tools_used,
+            z1_z2_minutes=z1_z2,
+            z3_minutes=z3,
+            z4_z5_minutes=z4_z5,
         )
     except UserError as exc:
         emit(ErrorEvent(state="workout_processing", detail=str(exc)))

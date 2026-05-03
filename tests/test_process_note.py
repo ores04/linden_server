@@ -35,17 +35,19 @@ def test_single_food(client, text):
     assert resp.status_code == 200, resp.text
 
     data = resp.json()
-    assert data["type"] == "food", (
+    food = data["food"]
+    assert food is not None
+    assert food["type"] == "food", (
         f"Expected 'food' classification for: {text!r}\n"
         f"Got: {data}"
     )
-    assert isinstance(data["calories"], int)
-    assert data["calories"] >= 0
-    assert isinstance(data["protein"], (int, float))
-    assert isinstance(data["fat"], (int, float))
-    assert isinstance(data["carbs"], (int, float))
-    assert data["source"] in ("direct", "inferred", "search")
-    assert data["reasoning"]
+    assert isinstance(food["calories"], int)
+    assert food["calories"] >= 0
+    assert isinstance(food["protein"], (int, float))
+    assert isinstance(food["fat"], (int, float))
+    assert isinstance(food["carbs"], (int, float))
+    assert food["source"] in ("singular", "compound", "restaurant", "inferred", "mixed")
+    assert food["reasoning"]
 
 
 # ── Combined / multi-item meals ────────────────────────────────────────────────
@@ -57,17 +59,19 @@ def test_combined_food(client, text):
     assert resp.status_code == 200, resp.text
 
     data = resp.json()
-    assert data["type"] == "food", (
+    food = data["food"]
+    assert food is not None
+    assert food["type"] == "food", (
         f"Expected 'food' classification for: {text!r}\n"
         f"Got: {data}"
     )
-    assert isinstance(data["calories"], int)
-    assert data["calories"] > 0, f"Combined meal should have >0 calories: {text!r}"
-    assert isinstance(data["protein"], (int, float))
-    assert isinstance(data["fat"], (int, float))
-    assert isinstance(data["carbs"], (int, float))
-    assert data["source"] in ("direct", "inferred", "search")
-    assert data["reasoning"]
+    assert isinstance(food["calories"], int)
+    assert food["calories"] > 0, f"Combined meal should have >0 calories: {text!r}"
+    assert isinstance(food["protein"], (int, float))
+    assert isinstance(food["fat"], (int, float))
+    assert isinstance(food["carbs"], (int, float))
+    assert food["source"] in ("singular", "compound", "restaurant", "inferred", "mixed")
+    assert food["reasoning"]
 
 
 # ── Workout entries ────────────────────────────────────────────────────────────
@@ -79,19 +83,21 @@ def test_workout(client, text):
     assert resp.status_code == 200, resp.text
 
     data = resp.json()
-    assert data["type"] == "workout", (
+    workout = data["workout"]
+    assert workout is not None
+    assert workout["type"] == "workout", (
         f"Expected 'workout' classification for: {text!r}\n"
         f"Got: {data}"
     )
-    assert isinstance(data["kcal_min"], int) and data["kcal_min"] > 0
-    assert isinstance(data["kcal_max"], int) and data["kcal_max"] >= data["kcal_min"]
-    assert data["method_used"] in ("hr", "volume", "met")
-    assert data["confidence"] in ("high", "medium", "low")
-    assert isinstance(data["protein_g"], int)
-    assert isinstance(data["carbs_g"], int)
-    assert data["recovery_reasoning"]
-    assert isinstance(data["clarification_needed"], bool)
-    assert isinstance(data["tools_used"], list)
+    assert isinstance(workout["kcal_min"], int) and workout["kcal_min"] > 0
+    assert isinstance(workout["kcal_max"], int) and workout["kcal_max"] >= workout["kcal_min"]
+    assert workout["method_used"] in ("hr", "volume", "met", "llm")
+    assert workout["confidence"] in ("high", "medium", "low")
+    assert isinstance(workout["protein_g"], int)
+    assert isinstance(workout["carbs_g"], int)
+    assert workout["recovery_reasoning"]
+    assert isinstance(workout["clarification_needed"], bool)
+    assert isinstance(workout["tools_used"], list)
 
 
 @pytest.mark.parametrize("text", WORKOUTS, ids=WORKOUTS)
@@ -101,9 +107,11 @@ def test_workout_with_user_weight(client, text):
     assert resp.status_code == 200, resp.text
 
     data = resp.json()
-    assert data["type"] == "workout"
-    assert data["kcal_min"] > 0
-    assert data["kcal_max"] >= data["kcal_min"]
+    workout = data["workout"]
+    assert workout is not None
+    assert workout["type"] == "workout"
+    assert workout["kcal_min"] > 0
+    assert workout["kcal_max"] >= workout["kcal_min"]
 
 
 # ── Water and drink entries ────────────────────────────────────────────────────
@@ -115,14 +123,15 @@ def test_water_drink(client, text):
     assert resp.status_code == 200, resp.text
 
     data = resp.json()
-    assert data["type"] == "food", (
+    food = data["food"]
+    assert food is not None
+    assert food["type"] == "food", (
         f"Expected 'food' classification for drink: {text!r}\n"
         f"Got: {data}"
     )
-    assert isinstance(data["calories"], int)
-    assert data["calories"] >= 0
-    assert isinstance(data["protein"], (int, float))
-    assert isinstance(data["fat"], (int, float))
-    assert isinstance(data["carbs"], (int, float))
-    assert data["reasoning"]
-
+    assert isinstance(food["calories"], int)
+    assert food["calories"] >= 0
+    assert isinstance(food["protein"], (int, float))
+    assert isinstance(food["fat"], (int, float))
+    assert isinstance(food["carbs"], (int, float))
+    assert food["reasoning"]

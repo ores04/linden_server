@@ -81,3 +81,6 @@ class WorkoutAgentFinalResponse(BaseModel):
     recovery_delta: RecoveryDelta
     clarification_needed: bool
     clarification_question: str | None = None
+    z1_z2_minutes: float | None = None
+    z3_minutes: float | None = None
+    z4_z5_minutes: float | None = None

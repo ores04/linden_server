@@ -14,6 +14,7 @@ class ProcessNoteRequest(BaseModel):
     user_age: int | None = None
     user_sex: Literal["male", "female"] | None = None
     user_height_cm: float | None = None
+    lthr: float | None = None
 
 
 class FoodComponent(BaseModel):
@@ -25,6 +26,9 @@ class FoodComponent(BaseModel):
     carbs: float
     reasoning: str
     source: Literal["singular", "compound", "restaurant", "inferred"]
+    carb_type: Literal["fast", "slow", "mixed"] = "mixed"
+    fast_carb_flag: bool = False
+    intra_session_flag: bool = False
 
 
 class FoodNutriResponse(BaseModel):
@@ -50,6 +54,9 @@ class WorkoutNutriResponse(BaseModel):
     clarification_needed: bool = False
     clarification_question: str | None = None
     tools_used: list[str] = Field(default_factory=list)
+    z1_z2_minutes: float | None = None
+    z3_minutes: float | None = None
+    z4_z5_minutes: float | None = None
     session_type: SessionType | None = None
     training_extraction: TrainingExtractionResult | None = None
     checkin_extraction: CheckinExtractionResult | None = None
@@ -71,11 +78,19 @@ class ComposedNutriResponse(BaseModel):
 
 # ── New internal shapes for parallel pipeline ──────────────────────────────────
 
+class ParsedFoodItem(BaseModel):
+    """A single food entry extracted by the intake agent, with carb and session metadata."""
+    item: str
+    carb_type: Literal["fast", "slow", "mixed"]
+    fast_carb_flag: bool
+    intra_session_flag: bool
+
+
 class ParsedNote(BaseModel):
     """Output of the intake agent — categorised items before parallel dispatch."""
-    restaurant_items: list[str]
-    compound_items: list[str]
-    singular_items: list[str]
+    restaurant_items: list[ParsedFoodItem]
+    compound_items: list[ParsedFoodItem]
+    singular_items: list[ParsedFoodItem]
     water: list[str]
     workout: str | None
     edit_delta: str | None

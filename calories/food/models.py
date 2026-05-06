@@ -18,6 +18,7 @@ class FoodPipelineInputModel(BaseModel):
     singular_items: list[ParsedFoodItem]
     compound_items: list[ParsedFoodItem]
     restaurant_items: list[ParsedFoodItem]
+    brand_items: list[ParsedFoodItem]
 
 
 class FoodPipelineOutputModel(BaseModel):
@@ -27,5 +28,5 @@ class FoodPipelineOutputModel(BaseModel):
     fat: float
     carbs: float
     reasoning: str
-    source: Literal["singular", "compound", "restaurant", "inferred", "mixed"]
+    source: Literal["singular", "compound", "restaurant", "brand", "inferred", "mixed"]
     components: list[FoodItemPipelineOutputModel] | None = None

@@ -5,6 +5,7 @@ from collections.abc import Awaitable
 
 from fastapi import HTTPException
 
+from calories.brand_agent import estimate_brand_item
 from calories.compound_agent import estimate_compound_item
 from calories.food.models import (
     FoodItemPipelineInputModel,
@@ -36,6 +37,7 @@ def _food_item_tasks(
         *[(item, estimate_singular_item(item.item)) for item in req.singular_items],
         *[(item, estimate_compound_item(item.item)) for item in req.compound_items],
         *[(item, estimate_restaurant_item(item.item)) for item in req.restaurant_items],
+        *[(item, estimate_brand_item(item.item)) for item in req.brand_items],
     ]
 
 

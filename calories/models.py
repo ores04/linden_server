@@ -30,7 +30,7 @@ class FoodComponent(BaseModel):
     fat: float
     carbs: float
     reasoning: str
-    source: Literal["singular", "compound", "restaurant", "inferred"]
+    source: Literal["singular", "compound", "restaurant", "brand", "inferred"]
     carb_type: Literal["fast", "slow", "mixed"] = "mixed"
     fast_carb_flag: bool = False
     intra_session_flag: bool = False
@@ -99,6 +99,7 @@ class ParsedNote(BaseModel):
     restaurant_items: list[ParsedFoodItem]
     compound_items: list[ParsedFoodItem]
     singular_items: list[ParsedFoodItem]
+    brand_items: list[ParsedFoodItem]
     water: list[str]
     workout: str | None
     edit_delta: str | None

@@ -90,6 +90,8 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Klassifiziere jeden erwähnten Eintrag in genau eine der folgenden Kategorien:\n\n"
         "- restaurant_items: markierte oder Ketten-Lebensmittel mit bekannten Produktnamen "
         "(z. B. 'McDonald's Big Mac', 'Starbucks Caramel Macchiato', 'Subway 6-Inch Turkey').\n"
+        "- brand_items: klar erkennbare Markenprodukte aus dem Einzelhandel (keine Restaurants), "
+        "z. B. 'Myprotein Impact Whey', 'Haribo Goldbären', 'Kellogg's Special K', 'Chobani Yogurt', 'Cliff Bar'.\n"
         "- compound_items: selbst zubereitete Gerichte oder Rezepte ohne bekannte Marke "
         "(z. B. 'Pasta mit Tomatensauce', 'Chili con Carne', 'Hähnchen-Curry').\n"
         "- singular_items: einzelne Zutaten mit klarer Menge und bekannten Nährwerten "
@@ -101,7 +103,7 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "unterscheidet (z. B. andere Grammmenge, andere Portionsanzahl). "
         "Beschreibe die Nettoänderung in einem Satz auf Deutsch, "
         "z. B. 'Grammmenge verdoppelt von 100g auf 200g'. Sonst null.\n\n"
-        "Jeder Eintrag in restaurant_items, compound_items und singular_items muss ein JSON-Objekt sein "
+        "Jeder Eintrag in restaurant_items, brand_items, compound_items und singular_items muss ein JSON-Objekt sein "
         "mit folgenden Feldern:\n"
         '- "item": die Lebensmittelbeschreibung als String (wie bisher)\n'
         '- "carb_type": "fast", "slow" oder "mixed"\n'
@@ -135,6 +137,8 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Classify every item mentioned into exactly one of the following categories:\n\n"
         "- restaurant_items: branded or chain food products with known product names "
         "(e.g. 'McDonald's Big Mac', 'Starbucks Caramel Macchiato', 'Subway 6-Inch Turkey').\n"
+        "- brand_items: clearly identifiable branded retail products (not restaurant items), "
+        "e.g. 'Myprotein Impact Whey', 'Haribo Goldbären', 'Kellogg's Special K', 'Chobani yogurt', 'Cliff Bar'.\n"
         "- compound_items: home-cooked dishes or recipes without a known brand "
         "(e.g. 'pasta with tomato sauce', 'chili con carne', 'chicken curry').\n"
         "- singular_items: single ingredients with a clear quantity and known nutrition "
@@ -146,7 +150,7 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "(e.g. different gram amount, different portion count). "
         "Describe the net change in one sentence, e.g. 'gram amount doubled from 100g to 200g'. "
         "Otherwise null.\n\n"
-        "Each entry in restaurant_items, compound_items, and singular_items must be a JSON object with:\n"
+        "Each entry in restaurant_items, brand_items, compound_items, and singular_items must be a JSON object with:\n"
         '- "item": the food description string (as before)\n'
         '- "carb_type": "fast", "slow", or "mixed"\n'
         "  fast: gels, banana, white rice, sports drinks, energy chews, dates, fruit juice, "
@@ -313,6 +317,27 @@ def build_restaurant_extract_prompt(item: str, search_result: str, lang: str = "
         user = f'Restaurantgericht: "{item}"\n\nSuchergebnis:\n{search_result}'
     else:
         user = f'Restaurant item: "{item}"\n\nSearch result:\n{search_result}'
+    return [
+        {"role": "system", "content": _RESTAURANT_EXTRACT_SYSTEM[lang]},
+        {"role": "user", "content": user},
+    ]
+
+
+def build_brand_search_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Perplexity search query for a branded retail product's nutrition label."""
+    if lang == "de":
+        user = f"{item} — Nährwerte Packungsangaben offizielle Angaben"
+    else:
+        user = f"{item} — nutrition facts label official data"
+    return [{"role": "user", "content": user}]
+
+
+def build_brand_extract_prompt(item: str, search_result: str, lang: str = "de") -> list[dict]:
+    """Ask Gemini to parse search prose into a RestaurantExtract for a brand product."""
+    if lang == "de":
+        user = f'Markenprodukt: "{item}"\n\nSuchergebnis:\n{search_result}'
+    else:
+        user = f'Brand product: "{item}"\n\nSearch result:\n{search_result}'
     return [
         {"role": "system", "content": _RESTAURANT_EXTRACT_SYSTEM[lang]},
         {"role": "user", "content": user},

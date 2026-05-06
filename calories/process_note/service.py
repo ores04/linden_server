@@ -56,7 +56,7 @@ async def run_process_note_pipeline(
             return ProcessNotePipelineOutputModel(intake=intake, food=food)
 
     has_food = bool(
-        intake.singular_items or intake.compound_items or intake.restaurant_items
+        intake.singular_items or intake.compound_items or intake.restaurant_items or intake.brand_items
     )
     raw = await asyncio.gather(
         run_food_pipeline(
@@ -64,6 +64,7 @@ async def run_process_note_pipeline(
                 singular_items=intake.singular_items,
                 compound_items=intake.compound_items,
                 restaurant_items=intake.restaurant_items,
+                brand_items=intake.brand_items,
             )
         )
         if has_food

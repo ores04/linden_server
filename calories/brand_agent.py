@@ -63,6 +63,10 @@ async def estimate_brand_item(item: str) -> FoodComponent:
             protein=fallback.protein,
             fat=fallback.fat,
             carbs=fallback.carbs,
+            alcohol_units=fallback.alcohol_units,
+            sodium_mg=fallback.sodium_mg,
+            potassium_mg=fallback.potassium_mg,
+            magnesium_mg=fallback.magnesium_mg,
             reasoning=f"[brand search inconclusive, used compound estimate] {fallback.reasoning}",
             source="brand",
         )
@@ -73,6 +77,10 @@ async def estimate_brand_item(item: str) -> FoodComponent:
         protein=extract.protein,
         fat=extract.fat,
         carbs=extract.carbs,
+        alcohol_units=extract.alcohol_units,
+        sodium_mg=extract.sodium_mg,
+        potassium_mg=extract.potassium_mg,
+        magnesium_mg=extract.magnesium_mg,
         reasoning=extract.reasoning,
         source="brand",
     )

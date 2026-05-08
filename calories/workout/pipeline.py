@@ -67,7 +67,24 @@ async def run_workout_pipeline(req: WorkoutPipelineInputModel) -> WorkoutPipelin
                 else:
                     calorie_result.checkin_extraction = res  # type: ignore[assignment]
 
-        return WorkoutPipelineOutputModel.model_validate(calorie_result.model_dump())
+        return WorkoutPipelineOutputModel(
+            kcal_min=calorie_result.kcal_min,
+            kcal_max=calorie_result.kcal_max,
+            method_used=calorie_result.method_used,
+            confidence=calorie_result.confidence,
+            protein_g=calorie_result.protein_g,
+            recovery_carbs_g=calorie_result.carbs_g,
+            recovery_reasoning=calorie_result.recovery_reasoning,
+            clarification_needed=calorie_result.clarification_needed,
+            clarification_question=calorie_result.clarification_question,
+            tools_used=calorie_result.tools_used,
+            z1_z2_minutes=calorie_result.z1_z2_minutes,
+            z3_minutes=calorie_result.z3_minutes,
+            z4_z5_minutes=calorie_result.z4_z5_minutes,
+            session_type=calorie_result.session_type,
+            training_extraction=calorie_result.training_extraction,
+            checkin_extraction=calorie_result.checkin_extraction,
+        )
     except HTTPException:
         raise
     except Exception as exc:

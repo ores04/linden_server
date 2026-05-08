@@ -33,7 +33,7 @@ class CalorieEstimate(BaseModel):
 
 class RecoveryDelta(BaseModel):
     protein_g: int
-    carbs_g: int
+    recovery_carbs_g: int
     reasoning: str
 
 

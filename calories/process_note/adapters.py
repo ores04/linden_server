@@ -26,7 +26,12 @@ def adapt_process_note_output_to_legacy_response(
         else None
     )
     workout = (
-        WorkoutNutriResponse.model_validate(output.workout.model_dump())
+        WorkoutNutriResponse.model_validate(
+            {
+                **output.workout.model_dump(exclude={"recovery_carbs_g"}),
+                "carbs_g": output.workout.recovery_carbs_g,
+            }
+        )
         if output.workout is not None
         else None
     )

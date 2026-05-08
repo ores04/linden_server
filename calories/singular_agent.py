@@ -10,6 +10,10 @@ from calories.models import FoodComponent, NormedEstimate, PortionEstimate
 from calories.prompts import build_normed_prompt, build_portion_prompt
 
 
+def _scale_optional_per_100g(value: float | None, factor: float) -> float | None:
+    return round(value * factor, 1) if value is not None else None
+
+
 @lru_cache(maxsize=1)
 def _normed_agent() -> Agent[None, NormedEstimate]:
     return make_agent(
@@ -58,6 +62,10 @@ async def estimate_singular_item(item: str) -> FoodComponent:
         protein=round(normed.protein_per_100g * factor, 1),
         fat=round(normed.fat_per_100g * factor, 1),
         carbs=round(normed.carbs_per_100g * factor, 1),
+        alcohol_units=portion.alcohol_units,
+        sodium_mg=_scale_optional_per_100g(normed.sodium_mg_per_100g, factor),
+        potassium_mg=_scale_optional_per_100g(normed.potassium_mg_per_100g, factor),
+        magnesium_mg=_scale_optional_per_100g(normed.magnesium_mg_per_100g, factor),
         reasoning=f"{normed.reasoning}; {portion.reasoning}",
         source="singular",
     )

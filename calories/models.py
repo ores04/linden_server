@@ -34,6 +34,24 @@ class FoodComponent(BaseModel):
     carb_type: Literal["fast", "slow", "mixed"] = "mixed"
     fast_carb_flag: bool = False
     intra_session_flag: bool = False
+    alcohol_units: float | None = None
+    sodium_mg: float | None = None
+    potassium_mg: float | None = None
+    magnesium_mg: float | None = None
+
+
+class LegacyFoodComponent(BaseModel):
+    """Deprecated legacy component shape for POST /calories/process-note."""
+    item: str
+    calories: int
+    protein: float
+    fat: float
+    carbs: float
+    reasoning: str
+    source: Literal["singular", "compound", "restaurant", "brand", "inferred"]
+    carb_type: Literal["fast", "slow", "mixed"] = "mixed"
+    fast_carb_flag: bool = False
+    intra_session_flag: bool = False
 
 
 class FoodNutriResponse(BaseModel):
@@ -44,8 +62,8 @@ class FoodNutriResponse(BaseModel):
     fat: float
     carbs: float
     reasoning: str
-    source: Literal["singular", "compound", "restaurant", "inferred", "mixed"]
-    components: list[FoodComponent] | None = None
+    source: Literal["singular", "compound", "restaurant", "brand", "inferred", "mixed"]
+    components: list[LegacyFoodComponent] | None = None
 
 
 class WorkoutNutriResponse(BaseModel):
@@ -111,12 +129,16 @@ class NormedEstimate(BaseModel):
     protein_per_100g: float
     fat_per_100g: float
     carbs_per_100g: float
+    sodium_mg_per_100g: float | None
+    potassium_mg_per_100g: float | None
+    magnesium_mg_per_100g: float | None
     reasoning: str
 
 
 class PortionEstimate(BaseModel):
     """Estimated serving size for a food item."""
     grams: float
+    alcohol_units: float | None
     confidence: Literal["low", "medium", "high"]
     reasoning: str
 
@@ -127,6 +149,10 @@ class RestaurantExtract(BaseModel):
     protein: float
     fat: float
     carbs: float
+    alcohol_units: float | None
+    sodium_mg: float | None
+    potassium_mg: float | None
+    magnesium_mg: float | None
     reasoning: str
     confidence: Literal["low", "medium", "high"]
 

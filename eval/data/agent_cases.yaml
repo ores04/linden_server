@@ -1,0 +1,328 @@
+cases:
+  - name: "intake_singular_food"
+    inputs:
+      stage: "intake"
+      payload:
+        text: "I ate one banana before my run."
+    expected_output: null
+    metadata:
+      tests: "Tests that the intake agent extracts a simple single food item and marks it as fast carbohydrate before training."
+      expected_outcome: "The output should include banana as a food item, classify its carb_type as fast, set fast_carb_flag true, and not include water or workout content."
+      required_fields: ["intake.singular_items.0", "intake.water", "intake.workout"]
+
+  - name: "intake_mixed_food_water_workout"
+    inputs:
+      stage: "intake"
+      payload:
+        text: "Lunch was chicken rice, 1 liter water, and a 30 min easy run."
+    expected_output: null
+    metadata:
+      tests: "Tests that intake splits one note into food, water, and workout categories."
+      expected_outcome: "The output should include a food item for chicken rice, water containing 1 liter, and workout text describing a 30 min easy run."
+      required_fields: ["intake.water.0", "intake.workout"]
+
+  - name: "intake_edit_delta"
+    inputs:
+      stage: "intake"
+      payload:
+        previous_text: "100g chicken breast"
+        text: "Actually it was 200g chicken breast."
+    expected_output: null
+    metadata:
+      tests: "Tests that intake detects an edit-delta correction against previous_text."
+      expected_outcome: "The output should identify chicken breast as food and set edit_delta to a concise description of the quantity changing from 100g to 200g."
+      required_fields: ["intake.edit_delta"]
+
+  - name: "intake_branded_retail_item"
+    inputs:
+      stage: "intake"
+      payload:
+        text: "I had a Clif Bar Chocolate Chip after training."
+    expected_output: null
+    metadata:
+      tests: "Tests that a branded retail food is routed to brand_items rather than restaurant_items."
+      expected_outcome: "The output should put Clif Bar Chocolate Chip in brand_items and should not treat it as a restaurant item."
+      required_fields: ["intake.brand_items.0"]
+
+  - name: "intake_intra_session_gel_and_alcohol"
+    inputs:
+      stage: "intake"
+      payload:
+        text: "Took a sports gel at km 20 during the marathon and had a beer after."
+    expected_output: null
+    metadata:
+      tests: "Tests carb metadata and multiple food extraction when a note includes intra-session fuel and alcohol."
+      expected_outcome: "The output should include a sports gel with carb_type fast, fast_carb_flag true, and intra_session_flag true. It should also include beer as a separate food/drink item."
+      required_fields: ["intake.singular_items.0"]
+
+  - name: "food_singular_banana_electrolytes"
+    inputs:
+      stage: "food"
+      payload:
+        singular_items:
+          - item: "1 banana"
+            carb_type: "fast"
+            fast_carb_flag: true
+            intra_session_flag: false
+        compound_items: []
+        restaurant_items: []
+        brand_items: []
+    expected_output: null
+    metadata:
+      tests: "Tests singular food estimation with fast-carb rollup and electrolyte capture."
+      expected_outcome: "Food output should estimate a banana with nonzero calories and carbs, fast_carbs_g greater than zero, fast_carb_flag true, and plausible potassium/magnesium estimates when available."
+      required_fields: ["food.calories", "food.carbs", "food.fast_carbs_g", "food.fast_carb_flag"]
+
+  - name: "food_compound_chicken_rice_broccoli"
+    inputs:
+      stage: "food"
+      payload:
+        singular_items: []
+        compound_items:
+          - item: "chicken breast with white rice and broccoli"
+            carb_type: "mixed"
+            fast_carb_flag: false
+            intra_session_flag: false
+        restaurant_items: []
+        brand_items: []
+    expected_output: null
+    metadata:
+      tests: "Tests compound meal estimation using the compound food agent path."
+      expected_outcome: "Food output should estimate a mixed source meal with meaningful calories, protein, carbs, and mixed_carbs_g greater than zero."
+      required_fields: ["food.calories", "food.protein", "food.carbs", "food.mixed_carbs_g"]
+
+  - name: "food_branded_retail_clif_bar"
+    inputs:
+      stage: "food"
+      payload:
+        singular_items: []
+        compound_items: []
+        restaurant_items: []
+        brand_items:
+          - item: "Clif Bar Chocolate Chip 68g"
+            carb_type: "fast"
+            fast_carb_flag: true
+            intra_session_flag: false
+    expected_output: null
+    metadata:
+      tests: "Tests branded retail product search/extraction and source labeling."
+      expected_outcome: "Food output should estimate a Clif Bar with source brand or mixed, nonzero calories and carbs, and a fast-carb rollup."
+      required_fields: ["food.calories", "food.carbs", "food.source", "food.fast_carbs_g"]
+
+  - name: "food_restaurant_big_mac"
+    inputs:
+      stage: "food"
+      payload:
+        singular_items: []
+        compound_items: []
+        restaurant_items:
+          - item: "McDonald's Big Mac"
+            carb_type: "mixed"
+            fast_carb_flag: false
+            intra_session_flag: false
+        brand_items: []
+    expected_output: null
+    metadata:
+      tests: "Tests restaurant search/extraction for a well-known chain menu item."
+      expected_outcome: "Food output should estimate a Big Mac with source restaurant or mixed, calories roughly in the expected fast-food burger range, and nonzero protein/fat/carbs."
+      required_fields: ["food.calories", "food.protein", "food.fat", "food.carbs", "food.source"]
+
+  - name: "food_mixed_rollups_gel_oats_beer"
+    inputs:
+      stage: "food"
+      payload:
+        singular_items:
+          - item: "1 sports gel"
+            carb_type: "fast"
+            fast_carb_flag: true
+            intra_session_flag: true
+          - item: "1 bowl of oats"
+            carb_type: "slow"
+            fast_carb_flag: false
+            intra_session_flag: false
+          - item: "1 beer 330ml 5%"
+            carb_type: "mixed"
+            fast_carb_flag: false
+            intra_session_flag: false
+        compound_items: []
+        restaurant_items: []
+        brand_items: []
+    expected_output: null
+    metadata:
+      tests: "Tests top-level aggregation across fast, slow, mixed carbs, intra-session fuel, alcohol, and components."
+      expected_outcome: "Food output should have multiple components, fast_carbs_g and slow_carbs_g greater than zero, fast_carb_flag true, intra_session_flag true, alcohol_units greater than zero, and alcohol_flag true."
+      required_fields: ["food.components.0", "food.fast_carbs_g", "food.slow_carbs_g", "food.mixed_carbs_g", "food.alcohol_flag"]
+
+  - name: "water_explicit_milliliters"
+    inputs:
+      stage: "water"
+      payload:
+        water_items: ["500ml water"]
+    expected_output: null
+    metadata:
+      tests: "Tests direct water extraction from explicit milliliters."
+      expected_outcome: "Water output should report about 500ml with source direct."
+      required_fields: ["water.amount_ml", "water.source", "water.reasoning"]
+
+  - name: "water_liter_phrase"
+    inputs:
+      stage: "water"
+      payload:
+        water_items: ["1 liter of water"]
+    expected_output: null
+    metadata:
+      tests: "Tests conversion from liters to milliliters."
+      expected_outcome: "Water output should report about 1000ml with source direct."
+      required_fields: ["water.amount_ml", "water.source"]
+
+  - name: "water_multiple_glasses"
+    inputs:
+      stage: "water"
+      payload:
+        water_items: ["3 glasses of water"]
+    expected_output: null
+    metadata:
+      tests: "Tests common serving estimation for multiple glasses."
+      expected_outcome: "Water output should estimate a plausible amount for 3 glasses, typically around 600-750ml, with source estimated."
+      required_fields: ["water.amount_ml", "water.source"]
+
+  - name: "water_throughout_day"
+    inputs:
+      stage: "water"
+      payload:
+        water_items: ["2L of water throughout the day"]
+    expected_output: null
+    metadata:
+      tests: "Tests larger daily hydration amount with explicit liters."
+      expected_outcome: "Water output should report about 2000ml and explain the explicit 2L conversion."
+      required_fields: ["water.amount_ml", "water.reasoning"]
+
+  - name: "water_electrolyte_drink"
+    inputs:
+      stage: "water"
+      payload:
+        water_items: ["Nuun electrolyte tablet dissolved in 500ml water"]
+    expected_output: null
+    metadata:
+      tests: "Tests that hydration tracking still extracts water amount from an electrolyte drink."
+      expected_outcome: "Water output should report about 500ml and should not reject the item because it includes an electrolyte tablet."
+      required_fields: ["water.amount_ml", "water.reasoning"]
+
+  - name: "workout_easy_run_zones"
+    inputs:
+      stage: "workout"
+      payload:
+        workout_text: "45 min easy zone 2 run"
+        user_weight_kg: 75
+    expected_output: null
+    metadata:
+      tests: "Tests run classification, MET/zone handling, and recovery carb naming for an easy run."
+      expected_outcome: "Workout output should estimate calories for a 45 minute easy run, include recovery_carbs_g and protein_g, and put most or all zone time in z1_z2_minutes."
+      required_fields: ["workout.kcal_min", "workout.kcal_max", "workout.recovery_carbs_g", "workout.z1_z2_minutes"]
+
+  - name: "workout_hr_based_cardio"
+    inputs:
+      stage: "workout"
+      payload:
+        workout_text: "60 min bike ride, average heart rate 145"
+        user_weight_kg: 72
+        user_age: 35
+        user_sex: "male"
+    expected_output: null
+    metadata:
+      tests: "Tests heart-rate based calorie estimation and session classification for cycling."
+      expected_outcome: "Workout output should use method hr when possible, produce a valid kcal range, include recovery_carbs_g, and classify the session as bike or cardio-like training."
+      required_fields: ["workout.kcal_min", "workout.method_used", "workout.recovery_carbs_g", "workout.session_type"]
+
+  - name: "workout_strength_session"
+    inputs:
+      stage: "workout"
+      payload:
+        workout_text: "Back squat 5 sets of 5 reps at 100kg, rest 2 minutes"
+        user_weight_kg: 80
+    expected_output: null
+    metadata:
+      tests: "Tests resistance-training calorie estimation and training extraction."
+      expected_outcome: "Workout output should estimate a strength session, include protein_g and recovery_carbs_g, classify as gym, and include training_extraction with squat exercise data when extraction succeeds."
+      required_fields: ["workout.kcal_min", "workout.protein_g", "workout.recovery_carbs_g", "workout.session_type"]
+
+  - name: "workout_mixed_run_weights"
+    inputs:
+      stage: "workout"
+      payload:
+        workout_text: "30 min tempo run then 30 min upper body weights"
+        user_weight_kg: 70
+    expected_output: null
+    metadata:
+      tests: "Tests mixed-session classification and combined calorie/recovery output."
+      expected_outcome: "Workout output should recognize a mixed session, produce calories and recovery macros, and include non-null zone estimates if the cardio portion can be estimated."
+      required_fields: ["workout.kcal_min", "workout.kcal_max", "workout.recovery_carbs_g", "workout.session_type"]
+
+  - name: "workout_checkin_readiness"
+    inputs:
+      stage: "workout"
+      payload:
+        workout_text: "Morning check-in: slept 6 hours, mood 7 out of 10, quads sore, energy 5"
+    expected_output: null
+    metadata:
+      tests: "Tests readiness/check-in classification and subjective recovery extraction."
+      expected_outcome: "Workout output should classify as checkin or mixed/checkin-like and include checkin_extraction with sleep, mood, energy, and quad fatigue/soreness details when extraction succeeds."
+      required_fields: ["workout.session_type", "workout.checkin_extraction"]
+
+  - name: "process_note_food_only"
+    inputs:
+      stage: "process_note_v2"
+      payload:
+        text: "I ate 100g oats with one banana."
+    expected_output: null
+    metadata:
+      tests: "Tests full v2 pipeline for a food-only note."
+      expected_outcome: "Output should include intake and food, with no workout, no water unless the model detects none, and food should include carb rollups for oats and banana."
+      required_fields: ["intake", "food.calories", "food.carbs", "errors"]
+
+  - name: "process_note_water_only"
+    inputs:
+      stage: "process_note_v2"
+      payload:
+        text: "Drank 750ml water."
+    expected_output: null
+    metadata:
+      tests: "Tests full v2 pipeline for a water-only note."
+      expected_outcome: "Output should include intake water and a water response around 750ml, with food and workout null."
+      required_fields: ["intake.water.0", "water.amount_ml", "errors"]
+
+  - name: "process_note_workout_only"
+    inputs:
+      stage: "process_note_v2"
+      payload:
+        text: "Ran 5k easy in 28 minutes."
+        user_weight_kg: 74
+    expected_output: null
+    metadata:
+      tests: "Tests full v2 pipeline for a workout-only note."
+      expected_outcome: "Output should include workout with a valid kcal range and recovery_carbs_g, and should not include a food response."
+      required_fields: ["intake.workout", "workout.kcal_min", "workout.recovery_carbs_g", "errors"]
+
+  - name: "process_note_combined_all_categories"
+    inputs:
+      stage: "process_note_v2"
+      payload:
+        text: "Lunch was chicken rice, drank 1 liter water, then did a 30 min easy run."
+        user_weight_kg: 72
+    expected_output: null
+    metadata:
+      tests: "Tests full v2 pipeline fan-out across food, water, and workout."
+      expected_outcome: "Output should include food for chicken rice, water around 1000ml, workout for the 30 minute easy run, and an empty errors list."
+      required_fields: ["food.calories", "water.amount_ml", "workout.kcal_min", "errors"]
+
+  - name: "process_note_edit_delta_inferred_food"
+    inputs:
+      stage: "process_note_v2"
+      payload:
+        previous_text: "100g chicken breast"
+        text: "Actually it was 200g chicken breast."
+    expected_output: null
+    metadata:
+      tests: "Tests full v2 edit-delta fast path through intake plus infer agent."
+      expected_outcome: "Output should include an edit_delta and a food response sourced as inferred, with roughly doubled calories/protein compared with the prior 100g chicken breast."
+      required_fields: ["intake.edit_delta", "food.calories", "food.source", "errors"]

@@ -99,20 +99,24 @@ def _compute_recovery(
     weight: float,
 ) -> RecoveryDelta:
     if modality == "cardio":
-        carbs_g = round(kcal_burned * 0.05 / 5) * 5
+        recovery_carbs_g = round(kcal_burned * 0.05 / 5) * 5
         protein_g = round(weight * 0.2 / 5) * 5
         reasoning = (
-            f"Cardio profile: replenish glycogen with ~{carbs_g} g carbs "
+            f"Cardio profile: replenish glycogen with ~{recovery_carbs_g} g carbs "
             f"and support muscle repair with ~{protein_g} g protein."
         )
     else:
         protein_g = round(weight * 0.4 / 5) * 5
-        carbs_g = round(kcal_burned * 0.03 / 5) * 5
+        recovery_carbs_g = round(kcal_burned * 0.03 / 5) * 5
         reasoning = (
             f"Resistance profile: prioritise muscle protein synthesis with "
-            f"~{protein_g} g protein and restore glycogen with ~{carbs_g} g carbs."
+            f"~{protein_g} g protein and restore glycogen with ~{recovery_carbs_g} g carbs."
         )
-    return RecoveryDelta(protein_g=protein_g, carbs_g=carbs_g, reasoning=reasoning)
+    return RecoveryDelta(
+        protein_g=protein_g,
+        recovery_carbs_g=recovery_carbs_g,
+        reasoning=reasoning,
+    )
 
 
 # ── Tools ──────────────────────────────────────────────────────────────────────
@@ -360,7 +364,7 @@ async def run_workout_agent(
             method_used=est.method_used,
             confidence=est.confidence,
             protein_g=rec.protein_g,
-            carbs_g=rec.carbs_g,
+            carbs_g=rec.recovery_carbs_g,
             recovery_reasoning=rec.reasoning,
             clarification_needed=r.clarification_needed,
             clarification_question=r.clarification_question,
@@ -386,7 +390,7 @@ async def run_workout_agent(
                 method_used=est.method_used,
                 confidence=est.confidence,
                 protein_g=rec.protein_g,
-                carbs_g=rec.carbs_g,
+                carbs_g=rec.recovery_carbs_g,
                 recovery_reasoning=rec.reasoning,
                 clarification_needed=r.clarification_needed,
                 clarification_question=r.clarification_question,

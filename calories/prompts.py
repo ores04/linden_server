@@ -186,8 +186,16 @@ _NORMED_SYSTEM: dict[str, str] = {
         "Verwende Standardwerte aus allgemeinem Ernährungswissen (z. B. USDA, BLS).\n"
         "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
         '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
         "- Alle Werte als Dezimalzahlen\n"
+        "- Elektrolyte sind Schätzwerte aus Bevölkerungs-/Standardwerten, keine präzisen Messwerte. "
+        "Beispiele: 1 Banane: Kalium ~420mg, Natrium ~1mg, Magnesium ~32mg; "
+        "1 Sportgel: Natrium ~50mg, Kalium ~20mg, Magnesium ~0mg; "
+        "100g Hähnchenbrust: Natrium ~74mg, Kalium ~256mg, Magnesium ~28mg; "
+        "1 Prise Salz: Natrium ~400mg; 500ml Sportgetränk: Natrium ~500mg, Kalium ~150mg, Magnesium ~0mg. "
+        "Wenn ein Elektrolyt nicht mit angemessener Sicherheit schätzbar ist, gib null zurück.\n"
         "- reasoning: ein Satz mit Quellenangabe (z. B. 'USDA-Standardwert für rohe Haferflocken')"
     ),
     "en": (
@@ -195,8 +203,16 @@ _NORMED_SYSTEM: dict[str, str] = {
         "Use standard values from general nutritional knowledge (e.g. USDA, food composition tables).\n"
         "Respond ONLY with valid JSON matching this schema:\n"
         '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
         "- All values as decimals\n"
+        "- Electrolytes are estimates from population-average values, not precise measurements. "
+        "Examples: 1 banana: potassium ~420mg, sodium ~1mg, magnesium ~32mg; "
+        "1 sports gel: sodium ~50mg, potassium ~20mg, magnesium ~0mg; "
+        "100g chicken breast: sodium ~74mg, potassium ~256mg, magnesium ~28mg; "
+        "1 pinch of salt: sodium ~400mg; 500ml sports drink: sodium ~500mg, potassium ~150mg, magnesium ~0mg. "
+        "If an electrolyte cannot be estimated with reasonable confidence, return null.\n"
         "- reasoning: one sentence citing your source (e.g. 'USDA standard value for raw oats')"
     ),
 }
@@ -208,8 +224,16 @@ _COMPOUND_NORMED_SYSTEM: dict[str, str] = {
         "Beziehe dich auf das fertige Gericht, nicht auf die Rohzutaten einzeln.\n"
         "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
         '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
         "- Alle Werte als Dezimalzahlen, bezogen auf das fertige Gericht\n"
+        "- Elektrolyte sind Schätzwerte aus Bevölkerungs-/Standardwerten, keine präzisen Messwerte. "
+        "Beispiele: 1 Banane: Kalium ~420mg, Natrium ~1mg, Magnesium ~32mg; "
+        "1 Sportgel: Natrium ~50mg, Kalium ~20mg, Magnesium ~0mg; "
+        "100g Hähnchenbrust: Natrium ~74mg, Kalium ~256mg, Magnesium ~28mg; "
+        "1 Prise Salz: Natrium ~400mg; 500ml Sportgetränk: Natrium ~500mg, Kalium ~150mg, Magnesium ~0mg. "
+        "Wenn ein Elektrolyt nicht mit angemessener Sicherheit schätzbar ist, gib null zurück.\n"
         "- reasoning: ein Satz"
     ),
     "en": (
@@ -218,8 +242,16 @@ _COMPOUND_NORMED_SYSTEM: dict[str, str] = {
         "Base your values on the finished dish as served, not individual raw ingredients.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
         '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, "reasoning": string}\n'
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
         "- All values as decimals, for the finished dish as served\n"
+        "- Electrolytes are estimates from population-average values, not precise measurements. "
+        "Examples: 1 banana: potassium ~420mg, sodium ~1mg, magnesium ~32mg; "
+        "1 sports gel: sodium ~50mg, potassium ~20mg, magnesium ~0mg; "
+        "100g chicken breast: sodium ~74mg, potassium ~256mg, magnesium ~28mg; "
+        "1 pinch of salt: sodium ~400mg; 500ml sports drink: sodium ~500mg, potassium ~150mg, magnesium ~0mg. "
+        "If an electrolyte cannot be estimated with reasonable confidence, return null.\n"
         "- reasoning: one sentence"
     ),
 }
@@ -230,10 +262,15 @@ _PORTION_SYSTEM: dict[str, str] = {
         "Wenn eine explizite Gramm- oder ml-Angabe vorhanden ist, verwende sie direkt.\n"
         "Bei Mengenangaben wie '1 Banane' oder '2 Eier' schätze das typische Gesamtgewicht.\n"
         "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"grams": number, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        '{"grams": number, "alcohol_units": number|null, '
+        '"confidence": "low"|"medium"|"high", "reasoning": string}\n'
         "- confidence: 'high' bei expliziter Gramm-/ml-Angabe, "
         "'medium' bei Standardportionen (z. B. Stück, Scheibe, Glas), "
         "'low' bei Schätzungen ohne Referenz\n"
+        "- alcohol_units: Standarddrinks, wobei 1 Einheit = 10g reiner Alkohol. "
+        "Beispiele: 1 Bier (330ml, 5%) = 1.3, 1 Glas Wein (150ml, 12%) = 1.4, "
+        "1 Shot Spirituosen (40ml, 40%) = 1.3. Gib null zurück, wenn kein Alkohol vorkommt "
+        "oder die Menge nicht mit angemessener Sicherheit bestimmbar ist.\n"
         "- reasoning: ein Satz"
     ),
     "en": (
@@ -241,10 +278,15 @@ _PORTION_SYSTEM: dict[str, str] = {
         "If an explicit gram or ml amount is given, use it directly.\n"
         "For quantity cues like '1 banana' or '2 eggs', estimate the typical total weight.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
-        '{"grams": number, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        '{"grams": number, "alcohol_units": number|null, '
+        '"confidence": "low"|"medium"|"high", "reasoning": string}\n'
         "- confidence: 'high' for explicit gram/ml amounts, "
         "'medium' for standard portions (e.g. piece, slice, glass), "
         "'low' for estimates without reference\n"
+        "- alcohol_units: standard drinks where 1 unit = 10g pure alcohol. "
+        "Examples: 1 beer (330ml, 5%) = 1.3, 1 glass wine (150ml, 12%) = 1.4, "
+        "1 shot spirits (40ml, 40%) = 1.3. Return null when there is no alcohol "
+        "or the amount cannot be estimated with reasonable confidence.\n"
         "- reasoning: one sentence"
     ),
 }
@@ -255,10 +297,18 @@ _RESTAURANT_EXTRACT_SYSTEM: dict[str, str] = {
         "aus den bereitgestellten Suchergebnissen.\n"
         "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
         '{"calories": integer, "protein": number, "fat": number, "carbs": number, '
+        '"alcohol_units": number|null, "sodium_mg": number|null, '
+        '"potassium_mg": number|null, "magnesium_mg": number|null, '
         '"reasoning": string, "confidence": "low"|"medium"|"high"}\n'
         "- confidence: 'high' wenn offizielle Nährwertangaben des Restaurants gefunden wurden; "
         "'medium' wenn Drittanbieter-Datenbanken zitiert werden; "
         "'low' wenn keine verlässliche Quelle gefunden wurde\n"
+        "- alcohol_units: Standarddrinks, wobei 1 Einheit = 10g reiner Alkohol. "
+        "Beispiele: 1 Bier (330ml, 5%) = 1.3, 1 Glas Wein (150ml, 12%) = 1.4, "
+        "1 Shot Spirituosen (40ml, 40%) = 1.3. Gib null zurück, wenn kein Alkohol vorkommt "
+        "oder die Menge nicht mit angemessener Sicherheit bestimmbar ist.\n"
+        "- Elektrolyte sind Schätzwerte aus offiziellen Angaben oder Bevölkerungs-/Standardwerten. "
+        "Wenn ein Elektrolyt nicht mit angemessener Sicherheit schätzbar ist, gib null zurück.\n"
         "- reasoning: ein Satz mit Quellenangabe"
     ),
     "en": (
@@ -266,10 +316,18 @@ _RESTAURANT_EXTRACT_SYSTEM: dict[str, str] = {
         "from the provided search results.\n"
         "Respond ONLY with valid JSON matching this schema:\n"
         '{"calories": integer, "protein": number, "fat": number, "carbs": number, '
+        '"alcohol_units": number|null, "sodium_mg": number|null, '
+        '"potassium_mg": number|null, "magnesium_mg": number|null, '
         '"reasoning": string, "confidence": "low"|"medium"|"high"}\n'
         "- confidence: 'high' if official restaurant nutrition data was found; "
         "'medium' if third-party nutrition databases are cited; "
         "'low' if no reliable source was found\n"
+        "- alcohol_units: standard drinks where 1 unit = 10g pure alcohol. "
+        "Examples: 1 beer (330ml, 5%) = 1.3, 1 glass wine (150ml, 12%) = 1.4, "
+        "1 shot spirits (40ml, 40%) = 1.3. Return null when there is no alcohol "
+        "or the amount cannot be estimated with reasonable confidence.\n"
+        "- Electrolytes are estimates from official data or population-average values. "
+        "If an electrolyte cannot be estimated with reasonable confidence, return null.\n"
         "- reasoning: one sentence citing the source"
     ),
 }
@@ -305,9 +363,9 @@ def build_portion_prompt(item: str, lang: str = "de") -> list[dict]:
 def build_restaurant_search_prompt(item: str, lang: str = "de") -> list[dict]:
     """Perplexity search query for a branded restaurant item's nutrition."""
     if lang == "de":
-        user = f"{item} — Nährwerte Kalorien offizielle Angaben"
+        user = f"{item} — Nährwerte Kalorien Elektrolyte Alkohol offizielle Angaben"
     else:
-        user = f"{item} — nutrition calories official data"
+        user = f"{item} — nutrition calories electrolytes alcohol official data"
     return [{"role": "user", "content": user}]
 
 
@@ -326,9 +384,9 @@ def build_restaurant_extract_prompt(item: str, search_result: str, lang: str = "
 def build_brand_search_prompt(item: str, lang: str = "de") -> list[dict]:
     """Perplexity search query for a branded retail product's nutrition label."""
     if lang == "de":
-        user = f"{item} — Nährwerte Packungsangaben offizielle Angaben"
+        user = f"{item} — Nährwerte Elektrolyte Alkohol Packungsangaben offizielle Angaben"
     else:
-        user = f"{item} — nutrition facts label official data"
+        user = f"{item} — nutrition facts electrolytes alcohol label official data"
     return [{"role": "user", "content": user}]
 
 

@@ -15,12 +15,17 @@ from calories.water.models import WaterPipelineOutputModel
 from calories.workout.pipeline_models import WorkoutPipelineOutputModel
 
 
-def _food_item(item: str) -> ParsedFoodItem:
+def _food_item(
+    item: str,
+    carb_type: str = "mixed",
+    fast_carb_flag: bool = False,
+    intra_session_flag: bool = False,
+) -> ParsedFoodItem:
     return ParsedFoodItem(
         item=item,
-        carb_type="mixed",
-        fast_carb_flag=False,
-        intra_session_flag=False,
+        carb_type=carb_type,
+        fast_carb_flag=fast_carb_flag,
+        intra_session_flag=intra_session_flag,
     )
 
 
@@ -29,6 +34,7 @@ def _intake(**overrides) -> IntakePipelineOutputModel:
         "restaurant_items": [],
         "compound_items": [],
         "singular_items": [],
+        "brand_items": [],
         "water": [],
         "workout": None,
         "edit_delta": None,
@@ -76,7 +82,7 @@ def test_legacy_adapter_maps_mixed_v2_outputs_to_composed_response():
             method_used="met",
             confidence="medium",
             protein_g=20,
-            carbs_g=45,
+            recovery_carbs_g=45,
             recovery_reasoning="moderate run",
         ),
     )
@@ -88,6 +94,7 @@ def test_legacy_adapter_maps_mixed_v2_outputs_to_composed_response():
     assert legacy.water.amount_ml == 500
     assert legacy.workout is not None
     assert legacy.workout.kcal_min == 250
+    assert legacy.workout.carbs_g == 45
 
 
 def test_legacy_endpoint_keeps_old_response_shape(client, monkeypatch):
@@ -102,6 +109,8 @@ def test_legacy_endpoint_keeps_old_response_shape(client, monkeypatch):
     data = response.json()
     assert set(data.keys()) == {"food", "workout", "water"}
     assert data["food"]["calories"] == 95
+    assert "fast_carbs_g" not in data["food"]
+    assert "alcohol_units" not in data["food"]
     assert "intake" not in data
     assert "errors" not in data
 
@@ -119,7 +128,42 @@ def test_v2_endpoint_returns_pipeline_response_shape(client, monkeypatch):
     assert set(data.keys()) == {"intake", "food", "water", "workout", "errors"}
     assert data["intake"]["singular_items"][0]["item"] == "apple"
     assert data["food"]["calories"] == 95
+    assert data["food"]["fast_carbs_g"] == 0.0
+    assert data["food"]["slow_carbs_g"] == 0.0
+    assert data["food"]["mixed_carbs_g"] == 0.0
+    assert data["food"]["fast_carb_flag"] is False
+    assert data["food"]["intra_session_flag"] is False
+    assert data["food"]["alcohol_units"] is None
+    assert data["food"]["alcohol_flag"] is False
+    assert data["food"]["sodium_mg"] is None
+    assert data["food"]["potassium_mg"] is None
+    assert data["food"]["magnesium_mg"] is None
     assert data["errors"] == []
+
+
+def test_v2_endpoint_returns_recovery_carbs_g_for_workout(client, monkeypatch):
+    async def fake_pipeline(req):
+        return ProcessNotePipelineOutputModel(
+            intake=_intake(workout="30 min run"),
+            workout=WorkoutPipelineOutputModel(
+                kcal_min=250,
+                kcal_max=320,
+                method_used="met",
+                confidence="medium",
+                protein_g=20,
+                recovery_carbs_g=45,
+                recovery_reasoning="moderate run",
+            ),
+        )
+
+    monkeypatch.setattr("calories.process_note.router.run_process_note_pipeline", fake_pipeline)
+
+    response = client.post("/v2/calories/process-note", json={"text": "30 min run"})
+
+    assert response.status_code == 200
+    workout = response.json()["workout"]
+    assert workout["recovery_carbs_g"] == 45
+    assert "carbs_g" not in workout
 
 
 def test_edit_delta_inference_bypasses_food_pipeline(monkeypatch):
@@ -154,6 +198,126 @@ def test_edit_delta_inference_bypasses_food_pipeline(monkeypatch):
     assert output.food is not None
     assert output.food.source == "inferred"
     assert output.food.calories == 200
+    assert output.food.fast_carbs_g == 0.0
+    assert output.food.slow_carbs_g == 0.0
+    assert output.food.mixed_carbs_g == 0.0
+    assert output.food.fast_carb_flag is False
+    assert output.food.intra_session_flag is False
+    assert output.food.alcohol_units is None
+    assert output.food.alcohol_flag is False
+    assert output.food.sodium_mg is None
+    assert output.food.potassium_mg is None
+    assert output.food.magnesium_mg is None
+
+
+def test_food_pipeline_rolls_up_carb_flags_alcohol_and_electrolytes(monkeypatch):
+    async def fake_singular_item(item):
+        values = {
+            "gel": FoodComponent(
+                item="gel",
+                calories=100,
+                protein=0.0,
+                fat=0.0,
+                carbs=25.0,
+                alcohol_units=None,
+                sodium_mg=50.0,
+                potassium_mg=20.0,
+                magnesium_mg=0.0,
+                reasoning="gel",
+                source="singular",
+            ),
+            "oats": FoodComponent(
+                item="oats",
+                calories=150,
+                protein=5.0,
+                fat=3.0,
+                carbs=27.0,
+                alcohol_units=None,
+                sodium_mg=None,
+                potassium_mg=140.0,
+                magnesium_mg=60.0,
+                reasoning="oats",
+                source="singular",
+            ),
+            "beer": FoodComponent(
+                item="beer",
+                calories=140,
+                protein=1.0,
+                fat=0.0,
+                carbs=12.0,
+                alcohol_units=1.3,
+                sodium_mg=10.0,
+                potassium_mg=None,
+                magnesium_mg=None,
+                reasoning="beer",
+                source="singular",
+            ),
+        }
+        return values[item]
+
+    monkeypatch.setattr("calories.food.pipeline.estimate_singular_item", fake_singular_item)
+
+    output = anyio.run(
+        run_food_pipeline,
+        FoodPipelineInputModel(
+            singular_items=[
+                _food_item("gel", carb_type="fast", fast_carb_flag=True, intra_session_flag=True),
+                _food_item("oats", carb_type="slow"),
+                _food_item("beer", carb_type="mixed"),
+            ],
+            compound_items=[],
+            restaurant_items=[],
+            brand_items=[],
+        ),
+    )
+
+    assert output.calories == 390
+    assert output.carbs == 64.0
+    assert output.fast_carbs_g == 25.0
+    assert output.slow_carbs_g == 27.0
+    assert output.mixed_carbs_g == 12.0
+    assert output.fast_carb_flag is True
+    assert output.intra_session_flag is True
+    assert output.alcohol_units == 1.3
+    assert output.alcohol_flag is True
+    assert output.sodium_mg == 60.0
+    assert output.potassium_mg == 160.0
+    assert output.magnesium_mg == 60.0
+    assert output.components is not None
+    assert output.components[0].fast_carb_flag is True
+    assert output.components[2].alcohol_units == 1.3
+
+
+def test_food_pipeline_keeps_optional_rollups_null_when_no_component_values(monkeypatch):
+    async def fake_singular_item(item):
+        return FoodComponent(
+            item=item,
+            calories=100,
+            protein=1.0,
+            fat=2.0,
+            carbs=20.0,
+            reasoning="ok",
+            source="singular",
+        )
+
+    monkeypatch.setattr("calories.food.pipeline.estimate_singular_item", fake_singular_item)
+
+    output = anyio.run(
+        run_food_pipeline,
+        FoodPipelineInputModel(
+            singular_items=[_food_item("apple")],
+            compound_items=[],
+            restaurant_items=[],
+            brand_items=[],
+        ),
+    )
+
+    assert output.alcohol_units is None
+    assert output.alcohol_flag is False
+    assert output.sodium_mg is None
+    assert output.potassium_mg is None
+    assert output.magnesium_mg is None
+    assert output.mixed_carbs_g == 20.0
 
 
 def test_food_pipeline_skips_failed_individual_items(monkeypatch):
@@ -178,6 +342,7 @@ def test_food_pipeline_skips_failed_individual_items(monkeypatch):
             singular_items=[_food_item("apple"), _food_item("bad item")],
             compound_items=[],
             restaurant_items=[],
+            brand_items=[],
         ),
     )
 
@@ -199,6 +364,7 @@ def test_food_pipeline_raises_when_all_items_fail(monkeypatch):
                 singular_items=[_food_item("bad item")],
                 compound_items=[],
                 restaurant_items=[],
+                brand_items=[],
             ),
         )
 

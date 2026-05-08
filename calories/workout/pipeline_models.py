@@ -23,7 +23,7 @@ class WorkoutPipelineOutputModel(BaseModel):
     method_used: Literal["hr", "volume", "met", "llm"]
     confidence: Literal["high", "medium", "low"]
     protein_g: int
-    carbs_g: int
+    recovery_carbs_g: int
     recovery_reasoning: str
     clarification_needed: bool = False
     clarification_question: str | None = None

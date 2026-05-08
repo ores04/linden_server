@@ -224,6 +224,47 @@ Swap the `run_food_pipeline` import to point at the real pipeline.
 
 ---
 
+## Running V2 Agent Evals
+
+The v2 process-note agent suite is separate from the macro eval runner and uses
+`pydantic-evals` with an LLM judge. It makes live model calls and requires
+`OPENROUTER_API_KEY`.
+
+Run all stages:
+
+```bash
+uv run python -m eval.agent_runner
+```
+
+Run one stage:
+
+```bash
+uv run python -m eval.agent_runner --stage food
+```
+
+Available stages:
+
+| Stage | What it calls |
+|---|---|
+| `intake` | `run_intake_pipeline` |
+| `food` | `run_food_pipeline` |
+| `water` | `run_water_pipeline` |
+| `workout` | `run_workout_pipeline` |
+| `process_note_v2` | `run_process_note_pipeline` |
+
+Cases live in `eval/data/agent_cases.yaml`. Each case documents the behavior it
+is testing with `metadata.tests`, describes the desired result in
+`metadata.expected_outcome`, and can define deterministic `required_fields`
+checked before the judge scores semantics.
+
+Results are written to:
+
+```text
+eval/results/agent_latest.json
+```
+
+---
+
 ## Case Generation (`eval/generate_cases.py`)
 
 Generates cases from the NutriBench v2 dataset (English meal descriptions with macro ground truth).

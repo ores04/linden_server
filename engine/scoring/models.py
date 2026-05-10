@@ -28,9 +28,10 @@ class LoadResult(BaseModel):
 class BucketScores(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    posterior: float   # accumulated load; freshness = 100 - load
+    posterior: float    # accumulated load; freshness = 100 - load
     quad_knee: float
-    upper: float
+    upper_front: float
+    upper_back: float
     cns: float
 
     def freshness(self) -> dict[str, float]:
@@ -38,7 +39,8 @@ class BucketScores(BaseModel):
         return {
             "posterior": max(0.0, 100.0 - self.posterior),
             "quad_knee": max(0.0, 100.0 - self.quad_knee),
-            "upper": max(0.0, 100.0 - self.upper),
+            "upper_front": max(0.0, 100.0 - self.upper_front),
+            "upper_back": max(0.0, 100.0 - self.upper_back),
             "cns": max(0.0, 100.0 - self.cns),
         }
 

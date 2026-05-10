@@ -51,7 +51,7 @@ For every visible interactive element, extract:
 - A unique snake_case element_id scoped to this screen (e.g. "btn_submit", "input_email")
 - The element type: button, icon_button, text_link, input_text, input_search, input_select, input_toggle, input_checkbox, input_radio, image, card, list_item, tab, bottom_nav_item, top_nav_item, menu_item, fab, avatar, chip, swipeable, scrollable_area, other
 - The visible label text (null if icon-only)
-- Bounding box as {x, y, width, height} in pixels relative to top-left corner
+- Bounding box as {x, y, width, height}. CRITICAL: You MUST use normalized 0-1000 coordinates (where 0,0 is top-left and 1000,1000 is bottom-right). Example: full width is 1000.
 - Whether it is currently active/selected (is_active)
 - An is_primary flag for the most prominent CTA on the screen (only one element should be true)
 - A predicted_action: what happens when the user interacts with this element
@@ -181,13 +181,19 @@ def render_analysis(image_path: str, analysis: dict, output_path: str):
 
     for el in elements:
         bbox = el.get("bbox") or el.get("bounds") or el.get("bounding_box") or {}
-        x = bbox.get("x")
-        y = bbox.get("y")
-        w = bbox.get("width")
-        h = bbox.get("height")
+        raw_x = bbox.get("x")
+        raw_y = bbox.get("y")
+        raw_w = bbox.get("width")
+        raw_h = bbox.get("height")
 
-        if w is None or h is None or w <= 0 or h <= 0:
+        if raw_w is None or raw_h is None or raw_w <= 0 or raw_h <= 0:
             continue
+
+        # Scale from normalized 0-1000 coordinates to actual image pixel size
+        x = (raw_x / 1000.0) * img.width
+        y = (raw_y / 1000.0) * img.height
+        w = (raw_w / 1000.0) * img.width
+        h = (raw_h / 1000.0) * img.height
 
         el_type = el.get("type", "other")
         hex_color = TYPE_COLORS.get(el_type, DEFAULT_COLOR)

@@ -95,7 +95,7 @@ class RevenueCatWebhookHandler:
         # Detach from old user
         await self._update_user(
             app_user_id=event.original_app_user_id,
-            updates={"revenuecat_app_user_id": None, "account_status": "free"},
+            updates={"account_status": "free"},
         )
         # Attach to new user
         await self._update_user(
@@ -122,17 +122,17 @@ class RevenueCatWebhookHandler:
                 supabase.schema("linden_public")
                 .table("users")
                 .update(payload)
-                .eq("revenuecat_app_user_id", app_user_id)
+                .eq("id", app_user_id)
                 .execute()
             )
             if not response.data:
                 logger.warning(
-                    "No linden_public.users row found for revenuecat_app_user_id=%s",
+                    "No linden_public.users row found for id=%s",
                     app_user_id,
                 )
         except Exception:
             logger.exception(
-                "Database error while updating user for revenuecat_app_user_id=%s", app_user_id
+                "Database error while updating user for id=%s", app_user_id
             )
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from engine.exercises.models import ExerciseBaseModel
-from engine.scoring.models import BucketLoadResult, LoadResult
+from engine.scoring.models import BucketLoadResult, BucketScores, LoadResult
 
 _CNS_MODIFIER: dict[str, float] = {
     "low": 1.0,
@@ -57,7 +57,6 @@ def calculate_tendon_load(muscle_load: float, tendon_coeff: float) -> float:
 def distribute_to_buckets(
     exercise: ExerciseBaseModel,
     raw_load: float,
-    bodyweight_kg: float = 0.0,
 ) -> list[BucketLoadResult]:
     """Distribute raw load across each non-zero bucket in the exercise's distribution.
 
@@ -88,6 +87,25 @@ def distribute_to_buckets(
     return results
 
 
+def buckets_to_scores(buckets: list[BucketLoadResult]) -> BucketScores:
+    """Aggregate a list of BucketLoadResult into a BucketScores.
+
+    Sums muscle_load per bucket. All five distribution buckets map 1:1
+    to BucketScores fields.
+    """
+    totals: dict[str, float] = {
+        "posterior": 0.0,
+        "quad_knee": 0.0,
+        "upper_front": 0.0,
+        "upper_back": 0.0,
+        "cns": 0.0,
+    }
+    for b in buckets:
+        if b.bucket in totals:
+            totals[b.bucket] += b.muscle_load
+    return BucketScores(**totals)
+
+
 def calculate_session_load(
     exercise: ExerciseBaseModel,
     sets: int,
@@ -114,7 +132,7 @@ def calculate_session_load(
         unilateral=exercise.unilateral,
     )
 
-    buckets = distribute_to_buckets(exercise, raw_load, bodyweight_kg)
+    buckets = distribute_to_buckets(exercise, raw_load)
 
     cns_modifier = _CNS_MODIFIER.get(exercise.cns_demand, 1.0)
     if rpe is not None and rpe >= _RPE_HIGH_THRESHOLD:

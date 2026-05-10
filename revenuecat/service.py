@@ -2,7 +2,7 @@ import logging
 
 from pydantic import ValidationError
 
-from db import supabase
+from db import supabase_admin
 from models.user import AccountStatus
 from revenuecat.models import RevenueCatEvent, RevenueCatEventType, RevenueCatWebhookPayload
 
@@ -119,7 +119,7 @@ class RevenueCatWebhookHandler:
 
         try:
             response = (
-                supabase.schema("linden_public")
+                supabase_admin.schema("linden_public")
                 .table("users")
                 .update(payload)
                 .eq("id", app_user_id)

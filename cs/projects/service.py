@@ -1,0 +1,102 @@
+import asyncio
+
+from cs.projects.models import ProjectMetricsResponse, ProjectResponse
+from cs.supabase_client import get_supabase_client
+
+_PROJECT_FIELDS = (
+    "id,name,created_at,updated_at,subtitle,status,screen_count,"
+    "open_edge_count,accent,thumbnail_screen_ids,last_job_id,error_message"
+)
+
+_METRICS_FIELDS = (
+    "id,project_id,period_start,period_end,screens_indexed,questions_answered,"
+    "avg_answer_ms,p95_answer_ms,edges_total,open_edges,edges_resolved,"
+    "flagged_answers,answer_success_rate,indexing_jobs_total,indexing_jobs_failed,"
+    "avg_indexing_seconds,storage_bytes,upload_count,cost_cents,currency,"
+    "created_at,updated_at"
+)
+
+
+def _row_to_project(r: dict) -> ProjectResponse:
+    return ProjectResponse(
+        id=r["id"],
+        name=r["name"],
+        created_at=r["created_at"],
+        updated_at=r["updated_at"],
+        subtitle=r.get("subtitle"),
+        status=r.get("status"),
+        screen_count=r.get("screen_count") or 0,
+        open_edge_count=r.get("open_edge_count") or 0,
+        accent=r.get("accent"),
+        thumbnail_screen_ids=r.get("thumbnail_screen_ids"),
+        last_job_id=r.get("last_job_id"),
+        error_message=r.get("error_message"),
+    )
+
+
+async def create_project(user_id: str, name: str, subtitle: str | None, accent: str | None) -> ProjectResponse:
+    row: dict = {"owner_id": user_id, "name": name.strip()}
+    if subtitle is not None:
+        row["subtitle"] = subtitle.strip() or None
+    if accent is not None:
+        row["accent"] = accent.strip() or None
+
+    def _insert() -> dict:
+        result = get_supabase_client().table("projects").insert(row).execute()
+        return result.data[0]
+
+    return _row_to_project(await asyncio.to_thread(_insert))
+
+
+async def get_project(user_id: str, project_id: str) -> ProjectResponse | None:
+    def _query() -> dict | None:
+        result = (
+            get_supabase_client()
+            .table("projects")
+            .select(_PROJECT_FIELDS)
+            .eq("id", project_id)
+            .eq("owner_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return rows[0] if rows else None
+
+    row = await asyncio.to_thread(_query)
+    return _row_to_project(row) if row else None
+
+
+async def list_projects(user_id: str) -> list[ProjectResponse]:
+    def _query() -> list[dict]:
+        result = (
+            get_supabase_client()
+            .table("projects")
+            .select(_PROJECT_FIELDS)
+            .eq("owner_id", user_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return result.data or []
+
+    rows = await asyncio.to_thread(_query)
+    return [_row_to_project(r) for r in rows]
+
+
+async def get_project_metrics(user_id: str, project_id: str) -> list[ProjectMetricsResponse] | None:
+    # Verify ownership first
+    if await get_project(user_id, project_id) is None:
+        return None
+
+    def _query() -> list[dict]:
+        result = (
+            get_supabase_client()
+            .table("project_metrics")
+            .select(_METRICS_FIELDS)
+            .eq("project_id", project_id)
+            .order("period_start", desc=True)
+            .execute()
+        )
+        return result.data or []
+
+    rows = await asyncio.to_thread(_query)
+    return [ProjectMetricsResponse(**r) for r in rows]

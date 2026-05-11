@@ -6,7 +6,7 @@ from typing import Any
 
 from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT, router_client
 
-from cs.models import JobGraphResponse, ReactFlowEdge, ReactFlowNode
+from cs.graph.models import JobGraphResponse, NavigationEdge, PotentialEdge, ScreenNode
 from cs.supabase_client import get_supabase_client
 
 logger = logging.getLogger(__name__)
@@ -52,44 +52,41 @@ async def resolve_open_edges(job_id: str) -> None:
     await _upsert_edge_updates(updates)
 
 
-async def get_react_flow_graph(job_id: str) -> JobGraphResponse:
+async def get_graph(job_id: str) -> JobGraphResponse:
     screens = await _fetch_screens(job_id)
     if not screens:
-        return JobGraphResponse(nodes=[], edges=[])
+        return JobGraphResponse(nodes=[], edges=[], potential_edges=[])
 
     screen_ids = [str(screen["id"]) for screen in screens]
     edges = await _fetch_edges(screen_ids)
     nodes = [_screen_to_node(screen) for screen in screens]
-    react_flow_edges: list[ReactFlowEdge] = []
+    nav_edges: list[NavigationEdge] = []
+    potential_edges: list[PotentialEdge] = []
 
     for edge in edges:
-        resolved = bool(edge.get("resolved"))
-        target = edge.get("to_screen_id")
-        if target is None:
-            target = f"open-{edge['id']}"
-            nodes.append(_open_destination_node(edge, target))
-
-        react_flow_edges.append(
-            ReactFlowEdge(
-                id=str(edge["id"]),
-                source=str(edge["from_screen_id"]),
-                target=str(target),
-                label=edge.get("from_element_id") or None,
-                data={
-                    "from_element_id": edge.get("from_element_id"),
-                    "predicted_destination": edge.get("predicted_destination"),
-                    "resolved": resolved,
-                    "confidence": edge.get("confidence"),
-                },
-                style={
-                    "stroke": "#22c55e" if resolved else "#f97316",
-                    "strokeWidth": 2,
-                },
-                animated=not resolved,
+        to_screen_id = edge.get("to_screen_id")
+        if to_screen_id is not None and bool(edge.get("resolved")):
+            nav_edges.append(
+                NavigationEdge(
+                    id=str(edge["id"]),
+                    from_screen_id=str(edge["from_screen_id"]),
+                    to_screen_id=str(to_screen_id),
+                    from_element_id=edge.get("from_element_id") or None,
+                    confidence=edge.get("confidence"),
+                )
             )
-        )
+        else:
+            potential_edges.append(
+                PotentialEdge(
+                    id=str(edge["id"]),
+                    from_screen_id=str(edge["from_screen_id"]),
+                    from_element_id=edge.get("from_element_id") or None,
+                    predicted_destination=edge.get("predicted_destination"),
+                    confidence=edge.get("confidence"),
+                )
+            )
 
-    return JobGraphResponse(nodes=nodes, edges=react_flow_edges)
+    return JobGraphResponse(nodes=nodes, edges=nav_edges, potential_edges=potential_edges)
 
 
 async def _fetch_screens(job_id: str) -> list[dict[str, Any]]:
@@ -230,28 +227,12 @@ async def _upsert_edge_updates(updates: list[dict[str, Any]]) -> None:
     await asyncio.to_thread(_query)
 
 
-def _screen_to_node(screen: dict[str, Any]) -> ReactFlowNode:
-    return ReactFlowNode(
+def _screen_to_node(screen: dict[str, Any]) -> ScreenNode:
+    return ScreenNode(
         id=str(screen["id"]),
-        data={
-            "label": screen.get("label") or screen.get("screen_id") or "Screen",
-            "screen_id": screen.get("screen_id"),
-            "screen_type": screen.get("screen_type"),
-            "platform": screen.get("platform"),
-            "screenshot_url": screen.get("screenshot_url"),
-        },
-    )
-
-
-def _open_destination_node(edge: dict[str, Any], node_id: str) -> ReactFlowNode:
-    return ReactFlowNode(
-        id=node_id,
-        data={
-            "label": edge.get("predicted_destination") or "Open destination",
-            "unresolved": True,
-        },
-        style={
-            "border": "1px dashed #f97316",
-            "color": "#f97316",
-        },
+        label=screen.get("label") or screen.get("screen_id") or "Screen",
+        screen_id=screen.get("screen_id"),
+        screen_type=screen.get("screen_type"),
+        platform=screen.get("platform"),
+        screenshot_url=screen.get("screenshot_url"),
     )

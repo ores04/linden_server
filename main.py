@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from calories.router import router as calories_router
+from cs.router import router as cs_router
 from calories.process_note.router import router as calories_v2_router
+from calories.process_image.router import router as calories_process_image_router
 from calories.workout.constants import ensure_embeddings_backfilled
 from issues.router import router as issues_router
 from notes.router import router as notes_router
@@ -44,10 +46,12 @@ logfire.instrument_pydantic_ai()
 
 app.include_router(calories_router, prefix="/calories")
 app.include_router(calories_v2_router, prefix="/v2/calories")
+app.include_router(calories_process_image_router, prefix="/v2/calories")
 app.include_router(revenuecat_router, prefix="/revenuecat")
 app.include_router(process_calories_router)
 app.include_router(issues_router)
 app.include_router(notes_router)
+app.include_router(cs_router)
 
 
 @app.get("/")

@@ -7,54 +7,20 @@ from typing import Any
 
 from log_events import ErrorEvent, emit
 
-from cs.graph import get_react_flow_graph, resolve_open_edges
-from cs.models import JobCreateResponse, JobGraphResponse, JobStatusResponse, ScreenshotImage
+from cs.graph.service import resolve_open_edges
+from cs.jobs.models import ScreenshotImage
+from cs.jobs.service import _fetch_job, _update_job
+from cs.processing.vision import analyze_screenshot
 from cs.supabase_client import get_supabase_client
-from cs.vision import analyze_screenshot
 
 logger = logging.getLogger(__name__)
 
 SCREENSHOT_BUCKET = "cs-screenshots"
 
 
-async def create_job(app_name: str, image_data_list: list[ScreenshotImage]) -> JobCreateResponse:
-    job_id = uuid.uuid4()
-    row = {
-        "id": str(job_id),
-        "app_name": app_name,
-        "status": "pending",
-        "screen_count": len(image_data_list),
-        "processed_count": 0,
-        "error_message": None,
-    }
-
-    def _insert() -> None:
-        get_supabase_client().table("cs_jobs").insert(row).execute()
-
-    await asyncio.to_thread(_insert)
-    return JobCreateResponse(job_id=job_id, status="pending")
-
-
-async def get_job_status(job_id: str) -> JobStatusResponse | None:
-    row = await _fetch_job(job_id)
-    if row is None:
-        return None
-    return JobStatusResponse(
-        job_id=row["id"],
-        status=row["status"],
-        screen_count=row.get("screen_count") or 0,
-        processed_count=row.get("processed_count") or 0,
-        error_message=row.get("error_message"),
-    )
-
-
-async def get_job_graph(job_id: str) -> JobGraphResponse | None:
-    if await _fetch_job(job_id) is None:
-        return None
-    return await get_react_flow_graph(job_id)
-
-
-async def process_screens(job_id: str, image_data_list: list[ScreenshotImage]) -> None:
+async def process_screens(
+    job_id: str, image_data_list: list[ScreenshotImage], project_id: str
+) -> None:
     processed_count = 0
     try:
         await _update_job(job_id, {"status": "processing", "error_message": None})
@@ -64,6 +30,7 @@ async def process_screens(job_id: str, image_data_list: list[ScreenshotImage]) -
             analysis = await analyze_screenshot(image_data.data, image_data.content_type)
             screen_row, element_rows, edge_rows = _build_screen_records(
                 job_id=job_id,
+                project_id=project_id,
                 image_data=image_data,
                 screenshot_url=screenshot_url,
                 analysis=analysis,
@@ -90,29 +57,6 @@ async def process_screens(job_id: str, image_data_list: list[ScreenshotImage]) -
             logger.exception("Failed to mark CS screenshot job as failed", extra={"job_id": job_id})
 
 
-async def _fetch_job(job_id: str) -> dict[str, Any] | None:
-    def _query() -> dict[str, Any] | None:
-        response = (
-            get_supabase_client()
-            .table("cs_jobs")
-            .select("id,status,screen_count,processed_count,error_message")
-            .eq("id", job_id)
-            .limit(1)
-            .execute()
-        )
-        rows = response.data or []
-        return rows[0] if rows else None
-
-    return await asyncio.to_thread(_query)
-
-
-async def _update_job(job_id: str, updates: dict[str, Any]) -> None:
-    def _query() -> None:
-        get_supabase_client().table("cs_jobs").update(updates).eq("id", job_id).execute()
-
-    await asyncio.to_thread(_query)
-
-
 async def _upload_screenshot(job_id: str, image_data: ScreenshotImage) -> str:
     extension = _extension_for_image(image_data)
     storage_path = f"{job_id}/{image_data.index + 1}-{uuid.uuid4()}{extension}"
@@ -136,6 +80,7 @@ async def _upload_screenshot(job_id: str, image_data: ScreenshotImage) -> str:
 def _build_screen_records(
     *,
     job_id: str,
+    project_id: str,
     image_data: ScreenshotImage,
     screenshot_url: str,
     analysis: dict[str, Any],
@@ -145,6 +90,7 @@ def _build_screen_records(
     screen_row = {
         "id": screen_db_id,
         "job_id": job_id,
+        "project_id": project_id,
         "screen_id": screen_id,
         "label": _string_or_default(analysis.get("label"), screen_id),
         "screen_type": _string_or_default(analysis.get("screen_type"), "other"),
@@ -164,6 +110,7 @@ def _build_screen_records(
             {
                 "id": str(uuid.uuid4()),
                 "screen_id": screen_db_id,
+                "project_id": project_id,
                 "element_id": element_id,
                 "type": _string_or_default(element.get("type"), "other"),
                 "label": _string_or_none(element.get("label")),
@@ -178,6 +125,7 @@ def _build_screen_records(
                 {
                     "id": str(uuid.uuid4()),
                     "from_screen_id": screen_db_id,
+                    "project_id": project_id,
                     "from_element_id": element_id,
                     "to_screen_id": None,
                     "predicted_destination": leads_to_description,

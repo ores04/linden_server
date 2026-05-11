@@ -44,3 +44,10 @@ create table linden_cs_public.cs_edges (
   confidence float,
   created_at timestamp default now()
 );
+
+-- Add soft-archive support to cs_screens
+alter table linden_cs_public.cs_screens
+  add column if not exists archived boolean not null default false;
+
+create index if not exists idx_cs_screens_project_archived
+  on linden_cs_public.cs_screens(project_id, archived);

@@ -5,6 +5,17 @@ from uuid import UUID
 from pydantic import BaseModel
 
 
+class ScreenResponse(BaseModel):
+    id: UUID
+    screen_id: str | None = None
+    label: str | None = None
+    screen_type: str | None = None
+    platform: str | None = None
+    screenshot_url: str | None = None
+    archived: bool = False
+    created_at: datetime
+
+
 class ProjectCreateRequest(BaseModel):
     name: str
     subtitle: str | None = None

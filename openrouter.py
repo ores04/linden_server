@@ -26,13 +26,14 @@ posthog = Posthog(
 
 
 class OpenRouterClient:
-    def __init__(self):
+    def __init__(self, api_key: str | None = None):
+        _key = api_key or OPENROUTER_API_KEY
         self._client = AsyncOpenAI(
-            api_key=OPENROUTER_API_KEY,
+            api_key=_key,
             base_url=OPENROUTER_BASE_URL,
         )
         self._embed_client = openai.AsyncOpenAI(
-            api_key=OPENROUTER_API_KEY,
+            api_key=_key,
             base_url=OPENROUTER_BASE_URL,
         )
 

@@ -1,6 +1,6 @@
 import asyncio
 
-from cs.projects.models import ProjectMetricsResponse, ProjectResponse
+from cs.projects.models import ProjectMetricsResponse, ProjectResponse, ScreenResponse
 from cs.supabase_client import get_supabase_client
 
 _PROJECT_FIELDS = (
@@ -80,6 +80,118 @@ async def list_projects(user_id: str) -> list[ProjectResponse]:
 
     rows = await asyncio.to_thread(_query)
     return [_row_to_project(r) for r in rows]
+
+
+async def delete_project(user_id: str, project_id: str) -> bool:
+    def _delete() -> int:
+        result = (
+            get_supabase_client()
+            .table("projects")
+            .delete()
+            .eq("id", project_id)
+            .eq("owner_id", user_id)
+            .execute()
+        )
+        return len(result.data or [])
+
+    count = await asyncio.to_thread(_delete)
+    return count > 0
+
+
+def _row_to_screen(r: dict) -> ScreenResponse:
+    return ScreenResponse(
+        id=r["id"],
+        screen_id=r.get("screen_id"),
+        label=r.get("label"),
+        screen_type=r.get("screen_type"),
+        platform=r.get("platform"),
+        screenshot_url=r.get("screenshot_url"),
+        archived=r.get("archived") or False,
+        created_at=r["created_at"],
+    )
+
+
+async def get_screen(project_id: str, screen_db_id: str) -> ScreenResponse | None:
+    def _query() -> dict | None:
+        result = (
+            get_supabase_client()
+            .table("cs_screens")
+            .select("id,screen_id,label,screen_type,platform,screenshot_url,archived,created_at")
+            .eq("id", screen_db_id)
+            .eq("project_id", project_id)
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return rows[0] if rows else None
+
+    row = await asyncio.to_thread(_query)
+    return _row_to_screen(row) if row else None
+
+
+async def update_screen(
+    project_id: str,
+    screen_db_id: str,
+    *,
+    label: str | None = None,
+    screen_type: str | None = None,
+    screenshot_url: str | None = None,
+) -> ScreenResponse | None:
+    updates: dict = {}
+    if label is not None:
+        updates["label"] = label
+    if screen_type is not None:
+        updates["screen_type"] = screen_type
+    if screenshot_url is not None:
+        updates["screenshot_url"] = screenshot_url
+
+    if not updates:
+        return await get_screen(project_id, screen_db_id)
+
+    def _update() -> dict | None:
+        result = (
+            get_supabase_client()
+            .table("cs_screens")
+            .update(updates)
+            .eq("id", screen_db_id)
+            .eq("project_id", project_id)
+            .execute()
+        )
+        rows = result.data or []
+        return rows[0] if rows else None
+
+    row = await asyncio.to_thread(_update)
+    return _row_to_screen(row) if row else None
+
+
+async def archive_screen(project_id: str, screen_db_id: str) -> bool:
+    def _archive() -> int:
+        result = (
+            get_supabase_client()
+            .table("cs_screens")
+            .update({"archived": True})
+            .eq("id", screen_db_id)
+            .eq("project_id", project_id)
+            .execute()
+        )
+        return len(result.data or [])
+
+    count = await asyncio.to_thread(_archive)
+    if count == 0:
+        return False
+    await detach_screen_edges(screen_db_id)
+    return True
+
+
+async def detach_screen_edges(screen_db_id: str) -> None:
+    detach = {"resolved": False, "to_screen_id": None}
+
+    def _query() -> None:
+        client = get_supabase_client()
+        client.table("cs_edges").update(detach).eq("from_screen_id", screen_db_id).execute()
+        client.table("cs_edges").update(detach).eq("to_screen_id", screen_db_id).execute()
+
+    await asyncio.to_thread(_query)
 
 
 async def get_project_metrics(user_id: str, project_id: str) -> list[ProjectMetricsResponse] | None:

@@ -3,7 +3,8 @@ import json
 import re
 from typing import Any
 
-from openrouter import JSON_FORMAT, router_client
+from cs.openrouter_client import router_client
+from openrouter import JSON_FORMAT
 
 GEMINI_PRO = "google/gemini-3.1-pro-preview"
 MODEL = GEMINI_PRO

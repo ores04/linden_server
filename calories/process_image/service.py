@@ -21,14 +21,15 @@ screenshot of a recipe website, handwritten recipe, nutritional label, or ingred
 list). Set is_recipe=false if the image shows actual food, a dish, a plate, or
 ingredients laid out visually.
 
-When is_recipe=true:
-  - Extract every ingredient name mentioned in the text.
-  - Set portion_size=null for every item.
-
-When is_recipe=false:
-  - Identify each distinct food item or ingredient visible in the image.
-  - Estimate a realistic portion size: grams ("150g"), volume ("1 cup", "200 ml"),
-    or count ("2 eggs"). Use null only when genuinely impossible to estimate.
+Fields:
+- is_recipe: true for text-based recipes, false for photos of actual food.
+- portion_size: when is_recipe=false, estimate how much of the meal is visible /
+  consumed (e.g. "1 slice", "300g", "half a plate"). Use null only when genuinely
+  impossible to estimate. When is_recipe=true, always set to null — the user will
+  define their portion separately.
+- items: each ingredient or food component with its own size.
+  - size: the quantity of that specific ingredient (e.g. "200g", "2 eggs",
+    "1 cup"). Use null only when genuinely impossible to estimate.
 
 Return only the structured output. Do not add commentary.\
 """

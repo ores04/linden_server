@@ -4,9 +4,11 @@ import logging
 import re
 from typing import Any
 
-from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT, router_client
+from cs.openrouter_client import router_client
+from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT
 
 from cs.graph.models import JobGraphResponse, NavigationEdge, PotentialEdge, ScreenNode
+from cs.projects.service import get_project
 from cs.supabase_client import get_supabase_client
 
 logger = logging.getLogger(__name__)
@@ -96,6 +98,7 @@ async def _fetch_screens(job_id: str) -> list[dict[str, Any]]:
             .table("cs_screens")
             .select("id,job_id,screen_id,label,screen_type,platform,screenshot_url")
             .eq("job_id", job_id)
+            .eq("archived", False)
             .execute()
         )
         return response.data or []
@@ -126,6 +129,62 @@ async def _fetch_edges(
         return response.data or []
 
     return await asyncio.to_thread(_query)
+
+
+async def _fetch_job_ids_for_project(project_id: str) -> list[str]:
+    def _query() -> list[dict[str, Any]]:
+        response = (
+            get_supabase_client()
+            .table("cs_jobs")
+            .select("id")
+            .eq("project_id", project_id)
+            .execute()
+        )
+        return response.data or []
+
+    rows = await asyncio.to_thread(_query)
+    return [str(row["id"]) for row in rows]
+
+
+async def get_project_graph(project_id: str, user_id: str) -> JobGraphResponse | None:
+    if await get_project(user_id=user_id, project_id=project_id) is None:
+        return None
+
+    job_ids = await _fetch_job_ids_for_project(project_id)
+    if not job_ids:
+        return JobGraphResponse(nodes=[], edges=[], potential_edges=[])
+
+    screen_lists = await asyncio.gather(*[_fetch_screens(job_id) for job_id in job_ids])
+    all_screens = [s for screens in screen_lists for s in screens]
+    if not all_screens:
+        return JobGraphResponse(nodes=[], edges=[], potential_edges=[])
+
+    screen_ids = [str(s["id"]) for s in all_screens]
+    edges = await _fetch_edges(screen_ids)
+
+    nodes = [_screen_to_node(s) for s in all_screens]
+    nav_edges: list[NavigationEdge] = []
+    potential_edges: list[PotentialEdge] = []
+    for edge in edges:
+        to_screen_id = edge.get("to_screen_id")
+        if to_screen_id is not None and bool(edge.get("resolved")):
+            nav_edges.append(NavigationEdge(
+                id=str(edge["id"]),
+                from_screen_id=str(edge["from_screen_id"]),
+                to_screen_id=str(to_screen_id),
+                from_element_id=edge.get("from_element_id") or None,
+                confidence=edge.get("confidence"),
+            ))
+        else:
+            potential_edges.append(PotentialEdge(
+                id=str(edge["id"]),
+                from_screen_id=str(edge["from_screen_id"]),
+                from_element_id=edge.get("from_element_id") or None,
+                predicted_destination=edge.get("predicted_destination"),
+                confidence=edge.get("confidence"),
+            ))
+
+    return JobGraphResponse(nodes=nodes, edges=nav_edges, potential_edges=potential_edges)
 
 
 async def _ask_for_edge_resolutions(

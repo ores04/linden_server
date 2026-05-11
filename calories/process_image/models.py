@@ -8,5 +8,5 @@ class FoodItem(BaseModel):
 
 class ProcessImageResponse(BaseModel):
     is_recipe: bool
-    portion_size: str | None  # how much of the meal the user consumed (e.g. "1 slice", "1 serving"); null if unknown
+    portion_size: str | None  # recipe serving size (e.g. "1 muffin", "makes 12"); always null for food photos
     items: list[FoodItem]

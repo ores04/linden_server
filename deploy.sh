@@ -5,8 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/.env"
 
 if [[ -f "${ENV_FILE}" ]]; then
-  if grep -qE '^DISABLE_AUTH=true' "${ENV_FILE}"; then
-    echo "Error: DISABLE_AUTH=true is set in .env — refusing to build/push with auth disabled." >&2
+  if grep -qiE '^[[:space:]]*DISABLE_AUTH[[:space:]]*=[[:space:]]*(1|true|yes|on)([[:space:]]*(#.*)?)?$' "${ENV_FILE}"; then
+    echo "Error: DISABLE_AUTH is enabled in .env — refusing to build/push with auth disabled." >&2
     exit 1
   fi
 else

@@ -3,6 +3,7 @@ import uuid
 from typing import Any
 
 from cs.jobs.models import JobCreateResponse, JobStatusResponse, ScreenshotImage
+from cs.projects.service import get_project
 from cs.supabase_client import get_supabase_client
 
 
@@ -31,6 +32,22 @@ async def get_job_status(job_id: str) -> JobStatusResponse | None:
     row = await _fetch_job(job_id)
     if row is None:
         return None
+    return _row_to_job_status(row)
+
+
+async def get_job_status_for_user(job_id: str, user_id: str) -> JobStatusResponse | None:
+    row = await _fetch_job(job_id)
+    if row is None:
+        return None
+    project_id = row.get("project_id")
+    if project_id is None:
+        return None
+    if await get_project(user_id=user_id, project_id=str(project_id)) is None:
+        return None
+    return _row_to_job_status(row)
+
+
+def _row_to_job_status(row: dict[str, Any]) -> JobStatusResponse:
     return JobStatusResponse(
         job_id=row["id"],
         status=row["status"],
@@ -45,7 +62,7 @@ async def _fetch_job(job_id: str) -> dict[str, Any] | None:
         response = (
             get_supabase_client()
             .table("cs_jobs")
-            .select("id,status,screen_count,processed_count,error_message")
+            .select("id,project_id,status,screen_count,processed_count,error_message")
             .eq("id", job_id)
             .limit(1)
             .execute()

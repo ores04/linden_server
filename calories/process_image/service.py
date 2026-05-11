@@ -23,10 +23,10 @@ ingredients laid out visually.
 
 Fields:
 - is_recipe: true for text-based recipes, false for photos of actual food.
-- portion_size: when is_recipe=false, estimate how much of the meal is visible /
-  consumed (e.g. "1 slice", "300g", "half a plate"). Use null only when genuinely
-  impossible to estimate. When is_recipe=true, always set to null — the user will
-  define their portion separately.
+- portion_size: when is_recipe=true, set the recipe's serving size (e.g. "1 slice",
+  "1 muffin", "makes 12 servings"). Use null only when genuinely impossible to
+  determine. When is_recipe=false, always set to null — portion is inferred from
+  the individual item sizes.
 - items: each ingredient or food component with its own size.
   - size: the quantity of that specific ingredient (e.g. "200g", "2 eggs",
     "1 cup"). Use null only when genuinely impossible to estimate.

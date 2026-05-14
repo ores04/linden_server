@@ -16,6 +16,68 @@ from cs.supabase_client import get_supabase_client
 logger = logging.getLogger(__name__)
 
 SCREENSHOT_BUCKET = "cs-screenshots"
+EDGE_ELEMENT_TYPES = {
+    "button",
+    "card",
+    "chip",
+    "fab",
+    "icon_button",
+    "list_item",
+    "menu_item",
+    "tab",
+    "text_link",
+    "top_nav_item",
+    "bottom_nav_item",
+}
+EDGE_ACTION_PREFIXES = (
+    "create",
+    "creates",
+    "delete",
+    "deletes",
+    "display",
+    "displays",
+    "go",
+    "goes",
+    "launch",
+    "launches",
+    "navigate",
+    "navigates",
+    "open",
+    "opens",
+    "present",
+    "presents",
+    "refresh",
+    "refreshes",
+    "reload",
+    "reloads",
+    "show",
+    "shows",
+    "start",
+    "starts",
+    "submit",
+    "submits",
+    "update",
+    "updates",
+    "view",
+    "views",
+)
+EDGE_ACTION_KEYWORDS = (
+    "capture",
+    "create",
+    "delete",
+    "detail",
+    "external",
+    "input",
+    "modal",
+    "picker",
+    "refresh",
+    "reload",
+    "screen",
+    "submit",
+    "tab",
+    "update",
+)
+LOCAL_ACTION_PREFIXES = ("select", "scroll", "swipe", "toggle")
 
 
 async def process_screens(
@@ -86,7 +148,10 @@ def _build_screen_records(
     analysis: dict[str, Any],
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     screen_db_id = str(uuid.uuid4())
-    screen_id = _string_or_default(analysis.get("screen_id"), f"screen_{image_data.index + 1}")
+    screen_id = _string_or_default(
+        analysis.get("screen_id") or analysis.get("id"),
+        f"screen_{image_data.index + 1}",
+    )
     screen_row = {
         "id": screen_db_id,
         "job_id": job_id,
@@ -101,11 +166,10 @@ def _build_screen_records(
 
     element_rows: list[dict[str, Any]] = []
     edge_rows: list[dict[str, Any]] = []
+    seen_edges: set[str] = set()
     for index, element in enumerate(_analysis_elements(analysis)):
         element_id = _string_or_default(element.get("element_id"), f"element_{index + 1}")
-        leads_to_description = _string_or_none(
-            element.get("leads_to_screen_description") or element.get("leads_to_description")
-        )
+        leads_to_description = _edge_destination_for_element(element)
         element_rows.append(
             {
                 "id": str(uuid.uuid4()),
@@ -121,18 +185,42 @@ def _build_screen_records(
             }
         )
         if leads_to_description:
-            edge_rows.append(
-                {
-                    "id": str(uuid.uuid4()),
-                    "from_screen_id": screen_db_id,
-                    "project_id": project_id,
-                    "from_element_id": element_id,
-                    "to_screen_id": None,
-                    "predicted_destination": leads_to_description,
-                    "resolved": False,
-                    "confidence": None,
-                }
+            _append_edge_row(
+                edge_rows=edge_rows,
+                seen_edges=seen_edges,
+                screen_db_id=screen_db_id,
+                project_id=project_id,
+                from_element_id=element_id,
+                predicted_destination=leads_to_description,
             )
+
+    for edge in _analysis_potential_edges(analysis):
+        predicted_destination = _string_or_none(
+            edge.get("potential_edge_description")
+            or edge.get("edge_outcome_description")
+            or edge.get("predicted_destination")
+            or edge.get("description")
+        )
+        if predicted_destination is None:
+            continue
+        _append_edge_row(
+            edge_rows=edge_rows,
+            seen_edges=seen_edges,
+            screen_db_id=screen_db_id,
+            project_id=project_id,
+            from_element_id=_string_or_none(edge.get("from_element_id")),
+            predicted_destination=predicted_destination,
+        )
+
+    for gesture_edge in _gesture_edges(analysis):
+        _append_edge_row(
+            edge_rows=edge_rows,
+            seen_edges=seen_edges,
+            screen_db_id=screen_db_id,
+            project_id=project_id,
+            from_element_id=gesture_edge["from_element_id"],
+            predicted_destination=gesture_edge["predicted_destination"],
+        )
 
     return screen_row, element_rows, edge_rows
 
@@ -160,6 +248,106 @@ def _analysis_elements(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     return [element for element in elements if isinstance(element, dict)]
 
 
+def _analysis_potential_edges(analysis: dict[str, Any]) -> list[dict[str, Any]]:
+    edges = analysis.get("potential_edges")
+    if not isinstance(edges, list):
+        return []
+    return [edge for edge in edges if isinstance(edge, dict)]
+
+
+def _append_edge_row(
+    *,
+    edge_rows: list[dict[str, Any]],
+    seen_edges: set[str],
+    screen_db_id: str,
+    project_id: str,
+    from_element_id: str | None,
+    predicted_destination: str,
+) -> None:
+    edge_key = _edge_destination_key(predicted_destination)
+    if edge_key in seen_edges:
+        return
+    seen_edges.add(edge_key)
+    edge_rows.append(
+        {
+            "id": str(uuid.uuid4()),
+            "from_screen_id": screen_db_id,
+            "project_id": project_id,
+            "from_element_id": from_element_id,
+            "to_screen_id": None,
+            "predicted_destination": predicted_destination,
+            "resolved": False,
+            "confidence": None,
+        }
+    )
+
+
+def _edge_destination_key(predicted_destination: str) -> str:
+    return " ".join(predicted_destination.strip().lower().split())
+
+
+def _gesture_edges(analysis: dict[str, Any]) -> list[dict[str, str | None]]:
+    gestures = analysis.get("possible_gestures")
+    if not isinstance(gestures, list):
+        return []
+
+    explicit_screen_gestures: set[str] = set()
+    for edge in _analysis_potential_edges(analysis):
+        trigger = _string_or_none(edge.get("trigger") or edge.get("gesture_type"))
+        if trigger is None:
+            continue
+        if _string_or_none(edge.get("from_element_id")) is not None:
+            continue
+        predicted_destination = _string_or_none(
+            edge.get("potential_edge_description")
+            or edge.get("edge_outcome_description")
+            or edge.get("predicted_destination")
+            or edge.get("description")
+        )
+        if predicted_destination is not None:
+            explicit_screen_gestures.add(trigger.lower())
+
+    edge_rows: list[dict[str, str | None]] = []
+    for gesture in gestures:
+        if isinstance(gesture, str):
+            gesture_type = gesture.strip().lower()
+            if gesture_type in explicit_screen_gestures:
+                continue
+            if gesture_type == "pull_to_refresh":
+                edge_rows.append(
+                    {
+                        "from_element_id": None,
+                        "predicted_destination": "Refreshes current screen",
+                    }
+                )
+            continue
+        if not isinstance(gesture, dict):
+            continue
+
+        gesture_type = _string_or_none(gesture.get("gesture_type") or gesture.get("trigger"))
+        if gesture_type is not None and gesture_type.lower() in explicit_screen_gestures:
+            continue
+        predicted_destination = _string_or_none(
+            gesture.get("potential_edge_description")
+            or gesture.get("edge_outcome_description")
+            or gesture.get("predicted_result")
+            or gesture.get("predicted_destination")
+        )
+        if predicted_destination is None and gesture_type == "pull_to_refresh":
+            predicted_destination = "Refreshes current screen"
+        if predicted_destination is None:
+            continue
+        edge_rows.append(
+            {
+                "from_element_id": _string_or_none(
+                    gesture.get("from_element_id") or gesture.get("target_element_id")
+                ),
+                "predicted_destination": predicted_destination,
+            }
+        )
+    return edge_rows
+
+
 def _normalize_bbox(element: dict[str, Any]) -> dict[str, float] | None:
     bbox = element.get("bbox") or element.get("bounds") or element.get("bounding_box")
     if not isinstance(bbox, dict):
@@ -183,6 +371,67 @@ def _coerce_bool(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes"}
     return bool(value)
+
+
+def _edge_destination_for_element(element: dict[str, Any]) -> str | None:
+    explicit_destination = _string_or_none(
+        element.get("potential_edge_description")
+        or element.get("edge_outcome_description")
+        or element.get("leads_to_screen_description")
+        or element.get("leads_to_description")
+    )
+    if explicit_destination:
+        return explicit_destination
+
+    element_type = _string_or_none(element.get("type"))
+    if element_type not in EDGE_ELEMENT_TYPES:
+        return None
+
+    action = _string_or_none(element.get("predicted_action"))
+    if action is None:
+        return None
+
+    normalized_action = action.strip().lower().replace("-", "_").replace(" ", "_")
+    if normalized_action.startswith(LOCAL_ACTION_PREFIXES):
+        return None
+    if element_type in {"bottom_nav_item", "tab", "top_nav_item"} and _coerce_bool(
+        element.get("is_active")
+    ):
+        return None
+
+    action_words = normalized_action.replace("_", " ")
+    starts_like_edge = action_words.startswith(EDGE_ACTION_PREFIXES)
+    contains_edge_keyword = any(keyword in action_words for keyword in EDGE_ACTION_KEYWORDS)
+    if not starts_like_edge and not contains_edge_keyword:
+        return None
+
+    destination = action_words
+    for prefix in (
+        "goes to ",
+        "go to ",
+        "navigates to ",
+        "navigate to ",
+        "opens ",
+        "open ",
+        "presents ",
+        "present ",
+        "shows ",
+        "show ",
+        "views ",
+        "view ",
+        "displays ",
+        "display ",
+        "navigates ",
+        "navigate ",
+    ):
+        if destination.startswith(prefix):
+            destination = destination[len(prefix):]
+            break
+
+    destination = destination.strip()
+    if not destination:
+        return None
+    return destination[:1].upper() + destination[1:]
 
 
 def _string_or_none(value: Any) -> str | None:

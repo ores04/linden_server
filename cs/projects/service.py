@@ -83,19 +83,26 @@ async def list_projects(user_id: str) -> list[ProjectResponse]:
 
 
 async def delete_project(user_id: str, project_id: str) -> bool:
-    def _delete() -> int:
+    if await get_project(user_id=user_id, project_id=project_id) is None:
+        return False
+
+    def _delete() -> bool:
+        client = get_supabase_client()
+        client.table("cs_edges").delete().eq("project_id", project_id).execute()
+        client.table("cs_elements").delete().eq("project_id", project_id).execute()
+        client.table("cs_screens").delete().eq("project_id", project_id).execute()
+        client.table("project_metrics").delete().eq("project_id", project_id).execute()
+        client.table("cs_jobs").delete().eq("project_id", project_id).execute()
         result = (
-            get_supabase_client()
-            .table("projects")
+            client.table("projects")
             .delete()
             .eq("id", project_id)
             .eq("owner_id", user_id)
             .execute()
         )
-        return len(result.data or [])
+        return bool(result.data or [])
 
-    count = await asyncio.to_thread(_delete)
-    return count > 0
+    return await asyncio.to_thread(_delete)
 
 
 def _row_to_screen(r: dict) -> ScreenResponse:

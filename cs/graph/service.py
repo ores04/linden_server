@@ -2,12 +2,20 @@ import asyncio
 import json
 import logging
 import re
+import uuid
 from typing import Any
 
 from cs.openrouter_client import router_client
 from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT
 
-from cs.graph.models import JobGraphResponse, NavigationEdge, PotentialEdge, ScreenNode
+from cs.graph.models import (
+    EdgeResponse,
+    JobGraphResponse,
+    NavigationEdge,
+    PotentialEdge,
+    ScreenElementPatchResponse,
+    ScreenNode,
+)
 from cs.projects.service import get_project
 from cs.supabase_client import get_supabase_client
 
@@ -26,7 +34,11 @@ async def resolve_open_edges(job_id: str) -> None:
     if not open_edges:
         return
 
-    resolutions = await _ask_for_edge_resolutions(screens, open_edges)
+    resolvable_edges = [edge for edge in open_edges if _should_attempt_edge_resolution(edge)]
+    if not resolvable_edges:
+        return
+
+    resolutions = await _ask_for_edge_resolutions(screens, resolvable_edges)
     resolutions_by_edge_id = {
         str(resolution.get("edge_id")): resolution
         for resolution in resolutions
@@ -34,7 +46,7 @@ async def resolve_open_edges(job_id: str) -> None:
     }
 
     updates: list[dict[str, Any]] = []
-    for edge in open_edges:
+    for edge in resolvable_edges:
         edge_id = str(edge["id"])
         resolution = resolutions_by_edge_id.get(edge_id, {})
         confidence = _coerce_confidence(resolution.get("confidence"))
@@ -51,7 +63,7 @@ async def resolve_open_edges(job_id: str) -> None:
             update["resolved"] = True
         updates.append(update)
 
-    await _upsert_edge_updates(updates)
+    await _update_edge_resolutions(updates)
 
 
 async def get_graph(job_id: str) -> JobGraphResponse:
@@ -74,6 +86,9 @@ async def get_graph(job_id: str) -> JobGraphResponse:
                     from_screen_id=str(edge["from_screen_id"]),
                     to_screen_id=str(to_screen_id),
                     from_element_id=edge.get("from_element_id") or None,
+                    via=_edge_label(edge),
+                    label=_edge_label(edge),
+                    predicted_destination=edge.get("predicted_destination"),
                     confidence=edge.get("confidence"),
                 )
             )
@@ -83,6 +98,8 @@ async def get_graph(job_id: str) -> JobGraphResponse:
                     id=str(edge["id"]),
                     from_screen_id=str(edge["from_screen_id"]),
                     from_element_id=edge.get("from_element_id") or None,
+                    via=_edge_label(edge),
+                    label=_edge_label(edge),
                     predicted_destination=edge.get("predicted_destination"),
                     confidence=edge.get("confidence"),
                 )
@@ -173,6 +190,9 @@ async def get_project_graph(project_id: str, user_id: str) -> JobGraphResponse |
                 from_screen_id=str(edge["from_screen_id"]),
                 to_screen_id=str(to_screen_id),
                 from_element_id=edge.get("from_element_id") or None,
+                via=_edge_label(edge),
+                label=_edge_label(edge),
+                predicted_destination=edge.get("predicted_destination"),
                 confidence=edge.get("confidence"),
             ))
         else:
@@ -180,11 +200,350 @@ async def get_project_graph(project_id: str, user_id: str) -> JobGraphResponse |
                 id=str(edge["id"]),
                 from_screen_id=str(edge["from_screen_id"]),
                 from_element_id=edge.get("from_element_id") or None,
+                via=_edge_label(edge),
+                label=_edge_label(edge),
                 predicted_destination=edge.get("predicted_destination"),
                 confidence=edge.get("confidence"),
             ))
 
     return JobGraphResponse(nodes=nodes, edges=nav_edges, potential_edges=potential_edges)
+
+
+async def resolve_edge_to_screen(
+    *,
+    project_id: str,
+    edge_id: str,
+    to_screen_id: str,
+) -> EdgeResponse | None:
+    return await update_edge_destination(
+        project_id=project_id,
+        edge_id=edge_id,
+        to_screen_id=to_screen_id,
+    )
+
+
+async def update_edge_destination(
+    *,
+    project_id: str,
+    edge_id: str,
+    to_screen_id: str | None,
+) -> EdgeResponse | None:
+    if to_screen_id is not None and await _fetch_screen_for_project(project_id, to_screen_id) is None:
+        return None
+    edge = await _fetch_edge_for_project(project_id, edge_id)
+    if edge is None:
+        return None
+
+    updates = (
+        {"to_screen_id": None, "resolved": False, "confidence": None}
+        if to_screen_id is None
+        else {
+            "to_screen_id": to_screen_id,
+            "resolved": True,
+            "confidence": edge.get("confidence") or 1.0,
+        }
+    )
+    updated = await _update_project_edge(project_id, edge_id, updates)
+    return _edge_to_response(updated) if updated is not None else None
+
+
+async def update_screen_element(
+    *,
+    project_id: str,
+    screen_id: str,
+    element_id: str,
+    label: str | None,
+    update_label: bool,
+    leads_to_screen_id: str | None,
+    update_navigation: bool,
+) -> ScreenElementPatchResponse | None:
+    screen = await _fetch_screen_for_project(project_id, screen_id)
+    if screen is None:
+        return None
+
+    element = await _fetch_element_for_project(project_id, screen_id, element_id)
+    if element is None:
+        return None
+
+    target_screen: dict[str, Any] | None = None
+    if update_navigation and leads_to_screen_id is not None:
+        target_screen = await _fetch_screen_for_project(project_id, leads_to_screen_id)
+        if target_screen is None:
+            return None
+
+    element_updates: dict[str, Any] = {}
+    if update_label:
+        element_updates["label"] = label
+    if update_navigation:
+        element_updates["leads_to_description"] = _screen_display_label(target_screen)
+
+    if element_updates:
+        await _update_element(project_id, screen_id, element_id, element_updates)
+
+    affected_edge: EdgeResponse | None = None
+    if update_navigation:
+        affected_edge = await _upsert_element_edge(
+            project_id=project_id,
+            screen_id=screen_id,
+            element_id=element_id,
+            target_screen=target_screen,
+        )
+
+    refreshed_screen = await _fetch_screen_for_project(project_id, screen_id)
+    return ScreenElementPatchResponse(
+        screen=_screen_to_node(refreshed_screen or screen),
+        edge=affected_edge,
+    )
+
+
+async def delete_edge(*, project_id: str, edge_id: str) -> bool:
+    def _query() -> bool:
+        result = (
+            get_supabase_client()
+            .table("cs_edges")
+            .delete()
+            .eq("id", edge_id)
+            .eq("project_id", project_id)
+            .execute()
+        )
+        return bool(result.data or [])
+
+    return await asyncio.to_thread(_query)
+
+
+async def resolve_edge_with_new_screen(
+    *,
+    project_id: str,
+    edge_id: str,
+    job_id: str,
+    image_data: Any,
+    label: str | None = None,
+    screen_type: str | None = None,
+) -> tuple[ScreenNode, EdgeResponse]:
+    from cs.processing.service import (
+        _build_screen_records,
+        _upload_screenshot,
+        _upsert_screen_bundle,
+    )
+    from cs.processing.vision import analyze_screenshot
+
+    edge = await _fetch_edge_for_project(project_id, edge_id)
+    if edge is None:
+        raise ValueError("edge_not_found")
+
+    screenshot_url = await _upload_screenshot(job_id, image_data)
+    analysis = await analyze_screenshot(image_data.data, image_data.content_type)
+    screen_row, element_rows, edge_rows = _build_screen_records(
+        job_id=job_id,
+        project_id=project_id,
+        image_data=image_data,
+        screenshot_url=screenshot_url,
+        analysis=analysis,
+    )
+    if label is not None:
+        screen_row["label"] = label
+    if screen_type is not None:
+        screen_row["screen_type"] = screen_type
+
+    await _upsert_screen_bundle(screen_row, element_rows, edge_rows)
+    resolved_edge = await resolve_edge_to_screen(
+        project_id=project_id,
+        edge_id=edge_id,
+        to_screen_id=str(screen_row["id"]),
+    )
+    if resolved_edge is None:
+        raise ValueError("edge_not_found")
+
+    return _screen_to_node(screen_row), resolved_edge
+
+
+async def _fetch_edge_for_project(project_id: str, edge_id: str) -> dict[str, Any] | None:
+    def _query() -> dict[str, Any] | None:
+        response = (
+            get_supabase_client()
+            .table("cs_edges")
+            .select(
+                "id,project_id,from_screen_id,from_element_id,to_screen_id,predicted_destination,resolved,confidence"
+            )
+            .eq("id", edge_id)
+            .eq("project_id", project_id)
+            .limit(1)
+            .execute()
+        )
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    return await asyncio.to_thread(_query)
+
+
+async def _fetch_screen_for_project(project_id: str, screen_id: str) -> dict[str, Any] | None:
+    def _query() -> dict[str, Any] | None:
+        response = (
+            get_supabase_client()
+            .table("cs_screens")
+            .select("id,project_id,job_id,screen_id,label,screen_type,platform,screenshot_url,archived")
+            .eq("id", screen_id)
+            .eq("project_id", project_id)
+            .eq("archived", False)
+            .limit(1)
+            .execute()
+        )
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    return await asyncio.to_thread(_query)
+
+
+async def _fetch_element_for_project(
+    project_id: str,
+    screen_id: str,
+    element_id: str,
+) -> dict[str, Any] | None:
+    def _query() -> dict[str, Any] | None:
+        response = (
+            get_supabase_client()
+            .table("cs_elements")
+            .select(
+                "id,project_id,screen_id,element_id,type,label,bbox,is_primary,predicted_action,leads_to_description"
+            )
+            .eq("project_id", project_id)
+            .eq("screen_id", screen_id)
+            .eq("element_id", element_id)
+            .limit(1)
+            .execute()
+        )
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    return await asyncio.to_thread(_query)
+
+
+async def _update_element(
+    project_id: str,
+    screen_id: str,
+    element_id: str,
+    updates: dict[str, Any],
+) -> None:
+    def _query() -> None:
+        (
+            get_supabase_client()
+            .table("cs_elements")
+            .update(updates)
+            .eq("project_id", project_id)
+            .eq("screen_id", screen_id)
+            .eq("element_id", element_id)
+            .execute()
+        )
+
+    await asyncio.to_thread(_query)
+
+
+async def _fetch_edge_for_element(
+    project_id: str,
+    screen_id: str,
+    element_id: str,
+) -> dict[str, Any] | None:
+    def _query() -> dict[str, Any] | None:
+        response = (
+            get_supabase_client()
+            .table("cs_edges")
+            .select(
+                "id,project_id,from_screen_id,from_element_id,to_screen_id,predicted_destination,resolved,confidence"
+            )
+            .eq("project_id", project_id)
+            .eq("from_screen_id", screen_id)
+            .eq("from_element_id", element_id)
+            .limit(1)
+            .execute()
+        )
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    return await asyncio.to_thread(_query)
+
+
+async def _upsert_element_edge(
+    *,
+    project_id: str,
+    screen_id: str,
+    element_id: str,
+    target_screen: dict[str, Any] | None,
+) -> EdgeResponse | None:
+    existing = await _fetch_edge_for_element(project_id, screen_id, element_id)
+    if target_screen is None:
+        if existing is None:
+            return None
+        updated = await _update_project_edge(
+            project_id,
+            str(existing["id"]),
+            {"to_screen_id": None, "resolved": False, "confidence": None},
+        )
+        return _edge_to_response(updated) if updated is not None else None
+
+    predicted_destination = _screen_display_label(target_screen)
+    updates = {
+        "to_screen_id": str(target_screen["id"]),
+        "predicted_destination": predicted_destination,
+        "resolved": True,
+        "confidence": existing.get("confidence") if existing is not None else 1.0,
+    }
+    if updates["confidence"] is None:
+        updates["confidence"] = 1.0
+
+    if existing is not None:
+        updated = await _update_project_edge(project_id, str(existing["id"]), updates)
+        return _edge_to_response(updated) if updated is not None else None
+
+    edge_row = {
+        "id": str(uuid.uuid4()),
+        "project_id": project_id,
+        "from_screen_id": screen_id,
+        "from_element_id": element_id,
+        "to_screen_id": str(target_screen["id"]),
+        "predicted_destination": predicted_destination,
+        "resolved": True,
+        "confidence": 1.0,
+    }
+
+    def _insert() -> dict[str, Any]:
+        response = get_supabase_client().table("cs_edges").insert(edge_row).execute()
+        rows = response.data or []
+        return rows[0] if rows else edge_row
+
+    return _edge_to_response(await asyncio.to_thread(_insert))
+
+
+async def _update_project_edge(
+    project_id: str,
+    edge_id: str,
+    updates: dict[str, Any],
+) -> dict[str, Any] | None:
+    def _query() -> dict[str, Any] | None:
+        response = (
+            get_supabase_client()
+            .table("cs_edges")
+            .update(updates)
+            .eq("id", edge_id)
+            .eq("project_id", project_id)
+            .execute()
+        )
+        rows = response.data or []
+        if rows:
+            return rows[0]
+        return {
+            "id": edge_id,
+            "from_screen_id": updates.get("from_screen_id"),
+            "from_element_id": updates.get("from_element_id"),
+            "to_screen_id": updates.get("to_screen_id"),
+            "predicted_destination": updates.get("predicted_destination"),
+            "resolved": updates.get("resolved", False),
+            "confidence": updates.get("confidence"),
+        }
+
+    updated = await asyncio.to_thread(_query)
+    if updated is not None and updated.get("from_screen_id") is None:
+        return await _fetch_edge_for_project(project_id, edge_id)
+    return updated
 
 
 async def _ask_for_edge_resolutions(
@@ -218,7 +577,8 @@ async def _ask_for_edge_resolutions(
             "content": (
                 "You resolve predicted UI navigation edges to known screens. "
                 "Choose the most likely destination screen for each edge from the supplied screens. "
-                "If none are likely, use null for screen_id and a low confidence."
+                "If none are likely, use null for screen_id and a low confidence. "
+                "Do not resolve refresh/reload/current-screen content update outcomes to the current screen."
             ),
         },
         {
@@ -263,6 +623,33 @@ def _coerce_confidence(value: Any) -> float:
     return max(0.0, min(confidence, 1.0))
 
 
+def _should_attempt_edge_resolution(edge: dict[str, Any]) -> bool:
+    predicted_destination = edge.get("predicted_destination")
+    if predicted_destination is None:
+        return False
+
+    destination = str(predicted_destination).strip().lower()
+    if not destination:
+        return False
+
+    non_screen_prefixes = (
+        "refresh",
+        "refreshes",
+        "reload",
+        "reloads",
+    )
+    if destination.startswith(non_screen_prefixes):
+        return False
+
+    current_screen_phrases = (
+        "current screen",
+        "current page",
+        "same screen",
+        "same page",
+    )
+    return not any(phrase in destination for phrase in current_screen_phrases)
+
+
 def _match_screen_id(value: Any, screens: list[dict[str, Any]]) -> str | None:
     if value is None:
         return None
@@ -276,12 +663,18 @@ def _match_screen_id(value: Any, screens: list[dict[str, Any]]) -> str | None:
     return None
 
 
-async def _upsert_edge_updates(updates: list[dict[str, Any]]) -> None:
+async def _update_edge_resolutions(updates: list[dict[str, Any]]) -> None:
     if not updates:
         return
 
     def _query() -> None:
-        get_supabase_client().table("cs_edges").upsert(updates).execute()
+        client = get_supabase_client()
+        for update in updates:
+            edge_id = update.get("id")
+            if edge_id is None:
+                continue
+            update_values = {key: value for key, value in update.items() if key != "id"}
+            client.table("cs_edges").update(update_values).eq("id", edge_id).execute()
 
     await asyncio.to_thread(_query)
 
@@ -295,3 +688,35 @@ def _screen_to_node(screen: dict[str, Any]) -> ScreenNode:
         platform=screen.get("platform"),
         screenshot_url=screen.get("screenshot_url"),
     )
+
+
+def _screen_display_label(screen: dict[str, Any] | None) -> str | None:
+    if screen is None:
+        return None
+    label = screen.get("label") or screen.get("screen_id")
+    if label is None:
+        return None
+    cleaned = str(label).strip()
+    return cleaned or None
+
+
+def _edge_to_response(edge: dict[str, Any]) -> EdgeResponse:
+    return EdgeResponse(
+        id=str(edge["id"]),
+        from_screen_id=str(edge["from_screen_id"]),
+        to_screen_id=str(edge["to_screen_id"]) if edge.get("to_screen_id") is not None else None,
+        from_element_id=edge.get("from_element_id") or None,
+        via=_edge_label(edge),
+        label=_edge_label(edge),
+        predicted_destination=edge.get("predicted_destination"),
+        resolved=bool(edge.get("resolved")),
+        confidence=edge.get("confidence"),
+    )
+
+
+def _edge_label(edge: dict[str, Any]) -> str | None:
+    destination = edge.get("predicted_destination")
+    if destination is None:
+        return None
+    label = str(destination).strip()
+    return label or None

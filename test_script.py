@@ -42,7 +42,7 @@ Analyze the provided screenshot carefully and return a single JSON object confor
 Follow these rules:
 
 SCREEN IDENTIFICATION
-- Assign a short, descriptive snake_case id (e.g. "home_feed", "settings_main", "checkout_address")
+- Assign a short, descriptive snake_case screen_id (e.g. "home_feed", "settings_main", "checkout_address")
 - Give a human-readable label (e.g. "Home Feed", "Settings", "Checkout – Address")
 - Identify the screen type from: home, list, detail, form, modal, dialog, onboarding, auth, settings, navigation, empty_state, error, loading, other
 
@@ -55,11 +55,18 @@ For every visible interactive element, extract:
 - Whether it is currently active/selected (is_active)
 - An is_primary flag for the most prominent CTA on the screen (only one element should be true)
 - A predicted_action: what happens when the user interacts with this element
+- A potential_edge_description when the interaction likely causes a meaningful app outcome that should be tracked as a potential graph edge. Include navigation to another screen/tab, opening a modal/picker/detail view, refreshing or reloading content, submitting/creating/deleting data, starting capture/input, or launching an external destination. Use a concise human-readable outcome such as "Settings", "Notifications", "Voice input", "Water tab", "Food entry details", or "Refreshes journal feed". Use null for non-interactive decoration and for controls that only change a purely local visual state.
 
 LAYOUT & SCROLL
 - Identify fixed zones: header, footer, bottom_nav, fab, status_bar
 - Set is_scrollable to true if the screen has scrollable content
 - Set has_content_below_fold and has_content_above_fold accordingly
+
+POTENTIAL EDGES
+- Return a top-level potential_edges array for likely interaction outcomes. Include taps on elements and screen-level gestures.
+- Each potential edge should include from_element_id (matching an element_id, or null for a screen-level gesture), trigger (tap, swipe_left, swipe_right, pull_to_refresh, long_press, etc.), and potential_edge_description.
+- Use potential_edge_description for the user-visible outcome, not just the mechanics. For example: "Settings", "Notifications", "Food entry details", "Refreshes journal feed", or "Starts voice input".
+- Also copy the same potential_edge_description onto the related element when from_element_id is not null.
 
 POSSIBLE GESTURES
 - List gestures beyond taps: swipe_left, swipe_right, pull_to_refresh, pinch_zoom, long_press, double_tap

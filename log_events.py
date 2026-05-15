@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
@@ -44,6 +44,13 @@ class ToolResultEvent(LogEvent):
     event: Literal["tool_result"] = "tool_result"
     tool_name: str
     result: dict
+
+
+class CSProjectGraphResponseEvent(LogEvent):
+    event: Literal["cs_project_graph_response"] = "cs_project_graph_response"
+    project_id: str
+    user_id: str
+    response: dict[str, Any]
 
 
 class WorkoutAgentTurnEvent(LogEvent):

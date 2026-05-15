@@ -3,6 +3,13 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class HighlightBbox(BaseModel):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class ScreenNode(BaseModel):
     id: str
     label: str
@@ -17,6 +24,7 @@ class NavigationEdge(BaseModel):
     from_screen_id: str
     to_screen_id: str
     from_element_id: str | None = None
+    hbbox: HighlightBbox | None = None
     via: str | None = None
     label: str | None = None
     predicted_destination: str | None = None
@@ -27,6 +35,7 @@ class PotentialEdge(BaseModel):
     id: str
     from_screen_id: str
     from_element_id: str | None = None
+    hbbox: HighlightBbox | None = None
     via: str | None = None
     label: str | None = None
     predicted_destination: str | None = None
@@ -60,6 +69,7 @@ class EdgeResponse(BaseModel):
     from_screen_id: str
     to_screen_id: str | None = None
     from_element_id: str | None = None
+    hbbox: HighlightBbox | None = None
     via: str | None = None
     label: str | None = None
     predicted_destination: str | None = None

@@ -10,6 +10,7 @@ from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT
 
 from cs.graph.models import (
     EdgeResponse,
+    HighlightBbox,
     JobGraphResponse,
     NavigationEdge,
     PotentialEdge,
@@ -72,7 +73,10 @@ async def get_graph(job_id: str) -> JobGraphResponse:
         return JobGraphResponse(nodes=[], edges=[], potential_edges=[])
 
     screen_ids = [str(screen["id"]) for screen in screens]
-    edges = await _fetch_edges(screen_ids)
+    edges, element_bboxes = await asyncio.gather(
+        _fetch_edges(screen_ids),
+        _fetch_element_bboxes(screen_ids),
+    )
     nodes = [_screen_to_node(screen) for screen in screens]
     nav_edges: list[NavigationEdge] = []
     potential_edges: list[PotentialEdge] = []
@@ -86,6 +90,7 @@ async def get_graph(job_id: str) -> JobGraphResponse:
                     from_screen_id=str(edge["from_screen_id"]),
                     to_screen_id=str(to_screen_id),
                     from_element_id=edge.get("from_element_id") or None,
+                    hbbox=_edge_hbbox(edge, element_bboxes),
                     via=_edge_label(edge),
                     label=_edge_label(edge),
                     predicted_destination=edge.get("predicted_destination"),
@@ -93,11 +98,15 @@ async def get_graph(job_id: str) -> JobGraphResponse:
                 )
             )
         else:
+            hbbox = _edge_hbbox(edge, element_bboxes)
+            if hbbox is None:
+                continue
             potential_edges.append(
                 PotentialEdge(
                     id=str(edge["id"]),
                     from_screen_id=str(edge["from_screen_id"]),
                     from_element_id=edge.get("from_element_id") or None,
+                    hbbox=hbbox,
                     via=_edge_label(edge),
                     label=_edge_label(edge),
                     predicted_destination=edge.get("predicted_destination"),
@@ -148,6 +157,33 @@ async def _fetch_edges(
     return await asyncio.to_thread(_query)
 
 
+async def _fetch_element_bboxes(screen_ids: list[str]) -> dict[tuple[str, str], HighlightBbox]:
+    if not screen_ids:
+        return {}
+
+    def _query() -> list[dict[str, Any]]:
+        response = (
+            get_supabase_client()
+            .table("cs_elements")
+            .select("screen_id,element_id,bbox")
+            .in_("screen_id", screen_ids)
+            .execute()
+        )
+        return response.data or []
+
+    rows = await asyncio.to_thread(_query)
+    bboxes: dict[tuple[str, str], HighlightBbox] = {}
+    for row in rows:
+        screen_id = row.get("screen_id")
+        element_id = row.get("element_id")
+        if screen_id is None or element_id is None:
+            continue
+        hbbox = _normalize_hbbox(row.get("bbox"))
+        if hbbox is not None:
+            bboxes[(str(screen_id), str(element_id))] = hbbox
+    return bboxes
+
+
 async def _fetch_job_ids_for_project(project_id: str) -> list[str]:
     def _query() -> list[dict[str, Any]]:
         response = (
@@ -177,7 +213,10 @@ async def get_project_graph(project_id: str, user_id: str) -> JobGraphResponse |
         return JobGraphResponse(nodes=[], edges=[], potential_edges=[])
 
     screen_ids = [str(s["id"]) for s in all_screens]
-    edges = await _fetch_edges(screen_ids)
+    edges, element_bboxes = await asyncio.gather(
+        _fetch_edges(screen_ids),
+        _fetch_element_bboxes(screen_ids),
+    )
 
     nodes = [_screen_to_node(s) for s in all_screens]
     nav_edges: list[NavigationEdge] = []
@@ -190,16 +229,21 @@ async def get_project_graph(project_id: str, user_id: str) -> JobGraphResponse |
                 from_screen_id=str(edge["from_screen_id"]),
                 to_screen_id=str(to_screen_id),
                 from_element_id=edge.get("from_element_id") or None,
+                hbbox=_edge_hbbox(edge, element_bboxes),
                 via=_edge_label(edge),
                 label=_edge_label(edge),
                 predicted_destination=edge.get("predicted_destination"),
                 confidence=edge.get("confidence"),
             ))
         else:
+            hbbox = _edge_hbbox(edge, element_bboxes)
+            if hbbox is None:
+                continue
             potential_edges.append(PotentialEdge(
                 id=str(edge["id"]),
                 from_screen_id=str(edge["from_screen_id"]),
                 from_element_id=edge.get("from_element_id") or None,
+                hbbox=hbbox,
                 via=_edge_label(edge),
                 label=_edge_label(edge),
                 predicted_destination=edge.get("predicted_destination"),
@@ -706,6 +750,7 @@ def _edge_to_response(edge: dict[str, Any]) -> EdgeResponse:
         from_screen_id=str(edge["from_screen_id"]),
         to_screen_id=str(edge["to_screen_id"]) if edge.get("to_screen_id") is not None else None,
         from_element_id=edge.get("from_element_id") or None,
+        hbbox=_normalize_hbbox(edge.get("hbbox")),
         via=_edge_label(edge),
         label=_edge_label(edge),
         predicted_destination=edge.get("predicted_destination"),
@@ -720,3 +765,27 @@ def _edge_label(edge: dict[str, Any]) -> str | None:
         return None
     label = str(destination).strip()
     return label or None
+
+
+def _edge_hbbox(
+    edge: dict[str, Any],
+    element_bboxes: dict[tuple[str, str], HighlightBbox],
+) -> HighlightBbox | None:
+    from_element_id = edge.get("from_element_id")
+    if from_element_id is None:
+        return None
+    return element_bboxes.get((str(edge["from_screen_id"]), str(from_element_id)))
+
+
+def _normalize_hbbox(value: Any) -> HighlightBbox | None:
+    if not isinstance(value, dict):
+        return None
+    normalized: dict[str, float] = {}
+    for key in ("x", "y", "width", "height"):
+        if key not in value:
+            return None
+        try:
+            normalized[key] = float(value[key])
+        except (TypeError, ValueError):
+            return None
+    return HighlightBbox(**normalized)

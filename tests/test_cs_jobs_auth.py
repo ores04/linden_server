@@ -5,7 +5,7 @@ import anyio
 from fastapi.testclient import TestClient
 
 from cs.auth import get_cs_user
-from cs.graph.models import EdgeResponse, ScreenNode
+from cs.graph.models import EdgeResponse, JobGraphResponse, NavigationEdge, ScreenNode
 from cs.jobs.models import JobCreateResponse
 from main import app
 
@@ -304,6 +304,63 @@ def test_patch_project_edge_resolves_owned_edge(monkeypatch):
     assert response.json()["to_screen_id"] == SCREEN_ID
     assert response.json()["label"] == "Settings"
     assert response.json()["resolved"] is True
+
+
+def test_get_project_graph_logs_returned_json(monkeypatch):
+    import cs.projects.router as projects_router
+
+    emitted = []
+
+    async def fake_get_project_graph(*, project_id, user_id):
+        assert project_id == PROJECT_ID
+        assert user_id == "user-123"
+        return JobGraphResponse(
+            nodes=[
+                ScreenNode(
+                    id="screen-1",
+                    label="Home",
+                    screen_id="home",
+                    screenshot_url="https://example.com/home.png",
+                )
+            ],
+            edges=[
+                NavigationEdge(
+                    id=EDGE_ID,
+                    from_screen_id="screen-1",
+                    to_screen_id=SCREEN_ID,
+                    from_element_id="btn-settings",
+                    hbbox={"x": 1, "y": 2, "width": 3, "height": 4},
+                    label="Settings",
+                )
+            ],
+            potential_edges=[],
+        )
+
+    def fake_emit(event):
+        emitted.append(event)
+
+    monkeypatch.setattr(projects_router, "get_project_graph", fake_get_project_graph)
+    monkeypatch.setattr(projects_router, "emit", fake_emit)
+    app.dependency_overrides[get_cs_user] = _fake_cs_user
+
+    try:
+        with TestClient(app) as client:
+            response = client.get(f"/cs/projects/{PROJECT_ID}/graph")
+    finally:
+        app.dependency_overrides.pop(get_cs_user, None)
+
+    assert response.status_code == 200, response.text
+    assert emitted
+    assert emitted[0].event == "cs_project_graph_response"
+    assert emitted[0].project_id == PROJECT_ID
+    assert emitted[0].user_id == "user-123"
+    assert emitted[0].response == response.json()
+    assert emitted[0].response["edges"][0]["hbbox"] == {
+        "x": 1.0,
+        "y": 2.0,
+        "width": 3.0,
+        "height": 4.0,
+    }
 
 
 def test_delete_project_edge_hard_deletes_owned_edge(monkeypatch):

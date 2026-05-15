@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
+from log_events import CSProjectGraphResponseEvent, emit
 
 from cs.auth import get_cs_user
 from cs.graph.models import (
@@ -94,6 +95,13 @@ async def get_cs_project_graph(project_id: UUID, user=Depends(get_cs_user)) -> J
     graph = await get_project_graph(project_id=str(project_id), user_id=str(user.id))
     if graph is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    emit(
+        CSProjectGraphResponseEvent(
+            project_id=str(project_id),
+            user_id=str(user.id),
+            response=graph.model_dump(mode="json", exclude_none=True),
+        )
+    )
     return graph
 
 

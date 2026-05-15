@@ -123,18 +123,6 @@ class ParsedNote(BaseModel):
     edit_delta: str | None
 
 
-class NormedEstimate(BaseModel):
-    """Per-100g nutritional values for a food item."""
-    calories_per_100g: float
-    protein_per_100g: float
-    fat_per_100g: float
-    carbs_per_100g: float
-    sodium_mg_per_100g: float | None
-    potassium_mg_per_100g: float | None
-    magnesium_mg_per_100g: float | None
-    reasoning: str
-
-
 class PortionEstimate(BaseModel):
     """Estimated serving size for a food item."""
     grams: float

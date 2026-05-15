@@ -8,6 +8,8 @@ without touching service logic.
 Pass `lang="en"` to any builder to switch to English prompts. Default is German.
 """
 
+import json
+
 _INFER_SYSTEM: dict[str, str] = {
     "de": (
         "Du bist ein Ernährungsassistent. Deine Aufgabe ist es festzustellen, ob die "
@@ -180,82 +182,6 @@ _INTAKE_SYSTEM: dict[str, str] = {
     ),
 }
 
-_NORMED_SYSTEM: dict[str, str] = {
-    "de": (
-        "Du bist ein Ernährungsexperte. Gib die Nährwerte pro 100g für die beschriebene Zutat an.\n"
-        "Verwende Standardwerte aus allgemeinem Ernährungswissen (z. B. USDA, BLS).\n"
-        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, '
-        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
-        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
-        "- Alle Werte als Dezimalzahlen\n"
-        "- Elektrolyte sind Schätzwerte aus Bevölkerungs-/Standardwerten, keine präzisen Messwerte. "
-        "Beispiele: 1 Banane: Kalium ~420mg, Natrium ~1mg, Magnesium ~32mg; "
-        "1 Sportgel: Natrium ~50mg, Kalium ~20mg, Magnesium ~0mg; "
-        "100g Hähnchenbrust: Natrium ~74mg, Kalium ~256mg, Magnesium ~28mg; "
-        "1 Prise Salz: Natrium ~400mg; 500ml Sportgetränk: Natrium ~500mg, Kalium ~150mg, Magnesium ~0mg. "
-        "Wenn ein Elektrolyt nicht mit angemessener Sicherheit schätzbar ist, gib null zurück.\n"
-        "- reasoning: ein Satz mit Quellenangabe (z. B. 'USDA-Standardwert für rohe Haferflocken')"
-    ),
-    "en": (
-        "You are a nutrition expert. Provide per-100g nutritional values for the described ingredient.\n"
-        "Use standard values from general nutritional knowledge (e.g. USDA, food composition tables).\n"
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, '
-        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
-        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
-        "- All values as decimals\n"
-        "- Electrolytes are estimates from population-average values, not precise measurements. "
-        "Examples: 1 banana: potassium ~420mg, sodium ~1mg, magnesium ~32mg; "
-        "1 sports gel: sodium ~50mg, potassium ~20mg, magnesium ~0mg; "
-        "100g chicken breast: sodium ~74mg, potassium ~256mg, magnesium ~28mg; "
-        "1 pinch of salt: sodium ~400mg; 500ml sports drink: sodium ~500mg, potassium ~150mg, magnesium ~0mg. "
-        "If an electrolyte cannot be estimated with reasonable confidence, return null.\n"
-        "- reasoning: one sentence citing your source (e.g. 'USDA standard value for raw oats')"
-    ),
-}
-
-_COMPOUND_NORMED_SYSTEM: dict[str, str] = {
-    "de": (
-        "Du bist ein Ernährungsexperte. Gib die Nährwerte pro 100g für das beschriebene Gericht an, "
-        "so wie es typischerweise zubereitet wird (z. B. gekochte Pasta mit Sauce, gebratenes Hähnchen).\n"
-        "Beziehe dich auf das fertige Gericht, nicht auf die Rohzutaten einzeln.\n"
-        "Antworte NUR mit gültigem JSON nach diesem Schema:\n"
-        '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, '
-        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
-        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
-        "- Alle Werte als Dezimalzahlen, bezogen auf das fertige Gericht\n"
-        "- Elektrolyte sind Schätzwerte aus Bevölkerungs-/Standardwerten, keine präzisen Messwerte. "
-        "Beispiele: 1 Banane: Kalium ~420mg, Natrium ~1mg, Magnesium ~32mg; "
-        "1 Sportgel: Natrium ~50mg, Kalium ~20mg, Magnesium ~0mg; "
-        "100g Hähnchenbrust: Natrium ~74mg, Kalium ~256mg, Magnesium ~28mg; "
-        "1 Prise Salz: Natrium ~400mg; 500ml Sportgetränk: Natrium ~500mg, Kalium ~150mg, Magnesium ~0mg. "
-        "Wenn ein Elektrolyt nicht mit angemessener Sicherheit schätzbar ist, gib null zurück.\n"
-        "- reasoning: ein Satz"
-    ),
-    "en": (
-        "You are a nutrition expert. Provide per-100g nutritional values for the described dish "
-        "as typically prepared (e.g. cooked pasta with sauce, grilled chicken).\n"
-        "Base your values on the finished dish as served, not individual raw ingredients.\n"
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"calories_per_100g": number, "protein_per_100g": number, '
-        '"fat_per_100g": number, "carbs_per_100g": number, '
-        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
-        '"magnesium_mg_per_100g": number|null, "reasoning": string}\n'
-        "- All values as decimals, for the finished dish as served\n"
-        "- Electrolytes are estimates from population-average values, not precise measurements. "
-        "Examples: 1 banana: potassium ~420mg, sodium ~1mg, magnesium ~32mg; "
-        "1 sports gel: sodium ~50mg, potassium ~20mg, magnesium ~0mg; "
-        "100g chicken breast: sodium ~74mg, potassium ~256mg, magnesium ~28mg; "
-        "1 pinch of salt: sodium ~400mg; 500ml sports drink: sodium ~500mg, potassium ~150mg, magnesium ~0mg. "
-        "If an electrolyte cannot be estimated with reasonable confidence, return null.\n"
-        "- reasoning: one sentence"
-    ),
-}
-
 _PORTION_SYSTEM: dict[str, str] = {
     "de": (
         "Du bist ein Ernährungsassistent. Schätze das Gewicht in Gramm für die beschriebene Portion.\n"
@@ -332,6 +258,54 @@ _RESTAURANT_EXTRACT_SYSTEM: dict[str, str] = {
     ),
 }
 
+_PRODUCT_MATCH_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du prüfst, ob ein Nutzer-Lebensmittel und ein Datenbank-Kandidat dasselbe Produkt "
+        "oder dieselbe sehr spezifische Lebensmittelart beschreiben. Antworte NUR mit gültigem JSON:\n"
+        '{"is_match": boolean, "matched_code": string|null, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- Akzeptiere Markenprodukte nur, wenn Marke und Produktname plausibel übereinstimmen.\n"
+        "- Akzeptiere generische Lebensmittel nur, wenn die Beschreibung wirklich gleichartig ist.\n"
+        "- Lehne ähnliche, aber andere Varianten/Geschmacksrichtungen ab."
+    ),
+    "en": (
+        "You decide whether a user's food item and a database candidate describe the same product "
+        "or the same very specific food type. Respond ONLY with valid JSON:\n"
+        '{"is_match": boolean, "matched_code": string|null, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- Accept branded products only when brand and product name plausibly match.\n"
+        "- Accept generic foods only when the described food is truly equivalent.\n"
+        "- Reject similar but different variants or flavours."
+    ),
+}
+
+_PRODUCT_WEB_EXTRACT_SYSTEM: dict[str, str] = {
+    "de": (
+        "Du extrahierst Nährwerte pro 100g für ein Lebensmittel aus Suchergebnissen. "
+        "Bevorzuge offizielle Produktetiketten, Open Food Facts, Händlerseiten mit Nährwerttabelle "
+        "oder seriöse Nährwertdatenbanken. Antworte NUR mit gültigem JSON:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "source_url": string|null, '
+        '"confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- confidence high: offizielle/etikettierte Werte pro 100g gefunden.\n"
+        "- confidence medium: plausible Werte aus verlässlicher Drittquelle.\n"
+        "- confidence low: keine klare Quelle oder nur Schätzung."
+    ),
+    "en": (
+        "Extract nutrition per 100g for a food item from search results. Prefer official labels, "
+        "Open Food Facts, retailer pages with nutrition tables, or reputable nutrition databases. "
+        "Respond ONLY with valid JSON:\n"
+        '{"calories_per_100g": number, "protein_per_100g": number, '
+        '"fat_per_100g": number, "carbs_per_100g": number, '
+        '"sodium_mg_per_100g": number|null, "potassium_mg_per_100g": number|null, '
+        '"magnesium_mg_per_100g": number|null, "source_url": string|null, '
+        '"confidence": "low"|"medium"|"high", "reasoning": string}\n'
+        "- confidence high: official/labelled per-100g values were found.\n"
+        "- confidence medium: plausible values from a reliable third-party source.\n"
+        "- confidence low: no clear source or only an estimate."
+    ),
+}
+
 
 def build_intake_prompt(text: str, previous_text: str | None = None, lang: str = "de") -> list[dict]:
     """Parse a raw note into categorised lists for parallel dispatch."""
@@ -343,16 +317,6 @@ def build_intake_prompt(text: str, previous_text: str | None = None, lang: str =
     else:
         user = text
     return [{"role": "system", "content": _INTAKE_SYSTEM[lang]}, {"role": "user", "content": user}]
-
-
-def build_normed_prompt(item: str, lang: str = "de") -> list[dict]:
-    """Ask for per-100g macros for a single food ingredient."""
-    return [{"role": "system", "content": _NORMED_SYSTEM[lang]}, {"role": "user", "content": item}]
-
-
-def build_compound_normed_prompt(item: str, lang: str = "de") -> list[dict]:
-    """Ask for per-100g macros for a compound dish as typically prepared."""
-    return [{"role": "system", "content": _COMPOUND_NORMED_SYSTEM[lang]}, {"role": "user", "content": item}]
 
 
 def build_portion_prompt(item: str, lang: str = "de") -> list[dict]:
@@ -381,22 +345,40 @@ def build_restaurant_extract_prompt(item: str, search_result: str, lang: str = "
     ]
 
 
-def build_brand_search_prompt(item: str, lang: str = "de") -> list[dict]:
-    """Perplexity search query for a branded retail product's nutrition label."""
+def build_product_match_prompt(item: str, candidates: list[dict], lang: str = "de") -> list[dict]:
+    """Ask Gemini to verify whether a top-k product candidate is a true match."""
+    candidate_json = json.dumps(candidates, ensure_ascii=False)
+    user = f'Lebensmittel: "{item}"\n\nKandidaten:\n{candidate_json}' if lang == "de" else (
+        f'Food item: "{item}"\n\nCandidates:\n{candidate_json}'
+    )
+    return [
+        {"role": "system", "content": _PRODUCT_MATCH_SYSTEM[lang]},
+        {"role": "user", "content": user},
+    ]
+
+
+def build_product_web_search_prompt(item: str, lang: str = "de") -> list[dict]:
+    """Perplexity search query for sourced per-100g product nutrition."""
     if lang == "de":
-        user = f"{item} — Nährwerte Elektrolyte Alkohol Packungsangaben offizielle Angaben"
+        user = (
+            f"{item} — Nährwerte pro 100g Kalorien Eiweiß Fett Kohlenhydrate "
+            "offizielle Angaben Open Food Facts Zutaten Etikett"
+        )
     else:
-        user = f"{item} — nutrition facts electrolytes alcohol label official data"
+        user = (
+            f"{item} — nutrition facts per 100g calories protein fat carbs "
+            "official label Open Food Facts"
+        )
     return [{"role": "user", "content": user}]
 
 
-def build_brand_extract_prompt(item: str, search_result: str, lang: str = "de") -> list[dict]:
-    """Ask Gemini to parse search prose into a RestaurantExtract for a brand product."""
+def build_product_web_extract_prompt(item: str, search_result: str, lang: str = "de") -> list[dict]:
+    """Ask Gemini to extract sourced per-100g nutrition from search prose."""
     if lang == "de":
-        user = f'Markenprodukt: "{item}"\n\nSuchergebnis:\n{search_result}'
+        user = f'Lebensmittel: "{item}"\n\nSuchergebnis:\n{search_result}'
     else:
-        user = f'Brand product: "{item}"\n\nSearch result:\n{search_result}'
+        user = f'Food item: "{item}"\n\nSearch result:\n{search_result}'
     return [
-        {"role": "system", "content": _RESTAURANT_EXTRACT_SYSTEM[lang]},
+        {"role": "system", "content": _PRODUCT_WEB_EXTRACT_SYSTEM[lang]},
         {"role": "user", "content": user},
     ]

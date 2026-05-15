@@ -11,6 +11,7 @@ from calories.router import router as calories_router
 from cs.router import router as cs_router
 from calories.process_note.router import router as calories_v2_router
 from calories.process_image.router import router as calories_process_image_router
+from calories.food.product_nutrition import close_product_db_pool, init_product_db_pool
 from calories.workout.constants import ensure_embeddings_backfilled
 from issues.router import router as issues_router
 from notes.router import router as notes_router
@@ -20,8 +21,12 @@ from revenuecat.router import router as revenuecat_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await init_product_db_pool()
     await ensure_embeddings_backfilled()
-    yield
+    try:
+        yield
+    finally:
+        await close_product_db_pool()
 
 
 app = FastAPI(lifespan=lifespan)

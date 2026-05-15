@@ -10,6 +10,8 @@ _env_patch = patch.dict(os.environ, {
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role-key",
     "DISABLE_AUTH": "false",
     "OPENROUTER_API_KEY": "test-openrouter-key",
+    "DATABASE_URL": "postgresql://test:test@127.0.0.1:1/test",
+    "DISABLE_PRODUCT_DB": "true",
     "REVENUECAT_WEBHOOK_SECRET": "test-revenuecat-secret",
     "NOTION_API_KEY": "test-notion-key",
     "NOTION_ISSUES_DATA_SOURCE_ID": "test-data-source-id",

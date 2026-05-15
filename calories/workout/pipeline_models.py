@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -32,5 +33,6 @@ class WorkoutPipelineOutputModel(BaseModel):
     z3_minutes: float | None = None
     z4_z5_minutes: float | None = None
     session_type: SessionType | None = None
+    score_job_id: UUID | None = None
     training_extraction: TrainingExtractionResult | None = None
     checkin_extraction: CheckinExtractionResult | None = None

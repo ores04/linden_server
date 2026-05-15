@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import HTTPException
+from starlette.background import BackgroundTasks
 
 from calories.food.models import FoodPipelineInputModel, FoodPipelineOutputModel
 from calories.food.pipeline import run_food_pipeline
@@ -37,6 +38,8 @@ def _is_complete_inference(infer: object) -> bool:
 
 async def run_process_note_pipeline(
     req: ProcessNotePipelineInputModel,
+    user_id: str | None = None,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ProcessNotePipelineOutputModel:
     intake = await run_intake_pipeline(
         IntakePipelineInputModel(text=req.text, previous_text=req.previous_text)
@@ -80,7 +83,9 @@ async def run_process_note_pipeline(
                 user_sex=req.user_sex,
                 user_height_cm=req.user_height_cm,
                 lthr=req.lthr,
-            )
+            ),
+            user_id=user_id,
+            background_tasks=background_tasks,
         )
         if intake.workout
         else _noop(),

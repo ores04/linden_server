@@ -74,8 +74,16 @@ class OpenRouterClient:
         # Perplexity does not support response_format
         return await self.chat(PERPLEXITY_SONAR, messages)
 
-    async def embed(self, texts: list[str], model: str = "openai/text-embedding-3-small") -> list[list[float]]:
-        response = await self._embed_client.embeddings.create(model=model, input=texts)
+    async def embed(
+        self,
+        texts: list[str],
+        model: str = "openai/text-embedding-3-small",
+        dimensions: int | None = None,
+    ) -> list[list[float]]:
+        kwargs: dict[str, Any] = {"model": model, "input": texts}
+        if dimensions is not None:
+            kwargs["dimensions"] = dimensions
+        response = await self._embed_client.embeddings.create(**kwargs)
         return [item.embedding for item in response.data]
 
     async def transcribe_audio(

@@ -351,6 +351,40 @@ def test_food_pipeline_skips_failed_individual_items(monkeypatch):
     assert output.source == "singular"
 
 
+def test_food_pipeline_routes_restaurant_items_to_restaurant_agent(monkeypatch):
+    async def fail_product_item(item):
+        raise AssertionError("product-backed estimators should not handle restaurant items")
+
+    async def fake_restaurant_item(item):
+        return FoodComponent(
+            item=item,
+            calories=540,
+            protein=25.0,
+            fat=28.0,
+            carbs=46.0,
+            reasoning="official restaurant data",
+            source="restaurant",
+        )
+
+    monkeypatch.setattr("calories.food.pipeline.estimate_singular_item", fail_product_item)
+    monkeypatch.setattr("calories.food.pipeline.estimate_compound_item", fail_product_item)
+    monkeypatch.setattr("calories.food.pipeline.estimate_brand_item", fail_product_item)
+    monkeypatch.setattr("calories.food.pipeline.estimate_restaurant_item", fake_restaurant_item)
+
+    output = anyio.run(
+        run_food_pipeline,
+        FoodPipelineInputModel(
+            singular_items=[],
+            compound_items=[],
+            restaurant_items=[_food_item("McDonald's Big Mac")],
+            brand_items=[],
+        ),
+    )
+
+    assert output.calories == 540
+    assert output.source == "restaurant"
+
+
 def test_food_pipeline_raises_when_all_items_fail(monkeypatch):
     async def fake_singular_item(item):
         raise RuntimeError("provider failed")

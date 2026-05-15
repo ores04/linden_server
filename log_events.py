@@ -46,6 +46,16 @@ class ToolResultEvent(LogEvent):
     result: dict
 
 
+class ProductNutritionEvent(LogEvent):
+    event: Literal["product_nutrition"] = "product_nutrition"
+    stage: str
+    outcome: str
+    item: str | None = None
+    detail: str | None = None
+    source: str | None = None
+    matched_code: str | None = None
+
+
 class CSProjectGraphResponseEvent(LogEvent):
     event: Literal["cs_project_graph_response"] = "cs_project_graph_response"
     project_id: str

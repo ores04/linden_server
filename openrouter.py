@@ -80,7 +80,7 @@ class OpenRouterClient:
         model: str = "openai/text-embedding-3-small",
         dimensions: int | None = None,
     ) -> list[list[float]]:
-        kwargs: dict[str, Any] = {"model": model, "input": texts}
+        kwargs: dict[str, Any] = {"model": model, "input": texts, "encoding_format": "float"}
         if dimensions is not None:
             kwargs["dimensions"] = dimensions
         response = await self._embed_client.embeddings.create(**kwargs)

@@ -2,9 +2,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, ClassVar, Literal
 
+import logfire
 from pydantic import BaseModel, Field
-
-_logger = logging.getLogger("linden.events")
 
 
 class LogEvent(BaseModel):
@@ -13,7 +12,14 @@ class LogEvent(BaseModel):
 
 
 def emit(event: LogEvent) -> None:
-    _logger.log(event.level, event.model_dump_json())
+    data = event.model_dump()
+    data.pop("ts", None)
+    event_name = data.pop("event")
+    msg = event_name + " " + " ".join(str(v) for v in data.values() if v is not None)
+    if event.level >= logging.ERROR:
+        logfire.error(msg, **data)
+    else:
+        logfire.info(msg, **data)
 
 
 class StateTransitionEvent(LogEvent):
@@ -76,6 +82,24 @@ class WorkoutScoreJobEvent(LogEvent):
     job_id: str | None = None
     user_id: str | None = None
     detail: str | None = None
+
+
+class FoodAgentResultEvent(LogEvent):
+    event: Literal["food_agent_result"] = "food_agent_result"
+    item: str
+    source: str
+    calories: int
+    protein: float
+    fat: float
+    carbs: float
+    reasoning: str
+
+
+class ProductDbCandidatesEvent(LogEvent):
+    event: Literal["product_db_candidates"] = "product_db_candidates"
+    item: str
+    count: int
+    top_candidates: list[dict]
 
 
 class ErrorEvent(LogEvent):

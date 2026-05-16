@@ -26,7 +26,7 @@ from calories.prompts import (
     build_product_web_extract_prompt,
     build_product_web_search_prompt,
 )
-from log_events import ErrorEvent, ProductNutritionEvent, emit
+from log_events import ErrorEvent, ProductDbCandidatesEvent, ProductNutritionEvent, emit
 from openrouter import router_client
 
 PRODUCT_EMBEDDING_MODEL = "google/gemini-embedding-2-preview"
@@ -234,7 +234,7 @@ async def _lookup_db_candidates(item: str, embedding: list[float]) -> list[Produ
             serving_size,
             image_url,
             similarity
-        FROM public.match_products(%s::vector, %s);
+        FROM public.match_food_products(%s::vector, %s);
     """
     vector = _vector_literal(embedding)
     async with _pool.connection() as conn:
@@ -324,6 +324,16 @@ async def _verify_product_match(
 async def _lookup_product_nutrition(item: str, embedding: list[float]) -> ProductNutrition | None:
     try:
         candidates = await _lookup_db_candidates(item, embedding)
+        top5 = [
+            {
+                "code": c.code,
+                "name": c.product_name,
+                "brands": c.brands,
+                "similarity": round(c.similarity, 4),
+            }
+            for c in candidates[:5]
+        ]
+        emit(ProductDbCandidatesEvent(item=item, count=len(candidates), top_candidates=top5))
         match = await _verify_product_match(item, candidates)
     except Exception as exc:
         emit(
@@ -405,55 +415,41 @@ async def _write_user_generated_product(
             code,
             product_name,
             brand_name,
-            lookup_name,
             energy_kcal_100g,
             proteins_100g,
             carbohydrates_100g,
             fat_100g,
-            embedding,
-            origin,
-            needs_revision,
-            source_url
+            embedding
         )
         VALUES (
             %(code)s,
             %(product_name)s,
             %(brand_name)s,
-            %(lookup_name)s,
             %(energy_kcal_100g)s,
             %(proteins_100g)s,
             %(carbohydrates_100g)s,
             %(fat_100g)s,
-            %(embedding)s::vector,
-            'user_generated',
-            true,
-            %(source_url)s
+            %(embedding)s::vector
         )
         ON CONFLICT (code) DO UPDATE SET
             product_name = EXCLUDED.product_name,
             brand_name = EXCLUDED.brand_name,
-            lookup_name = EXCLUDED.lookup_name,
             energy_kcal_100g = EXCLUDED.energy_kcal_100g,
             proteins_100g = EXCLUDED.proteins_100g,
             carbohydrates_100g = EXCLUDED.carbohydrates_100g,
             fat_100g = EXCLUDED.fat_100g,
             embedding = EXCLUDED.embedding,
-            origin = EXCLUDED.origin,
-            needs_revision = true,
-            source_url = EXCLUDED.source_url,
             updated_at = now();
     """
     params = {
         "code": code,
         "product_name": item,
         "brand_name": item,
-        "lookup_name": _normalize_item(item),
         "energy_kcal_100g": nutrition.calories_per_100g,
         "proteins_100g": nutrition.protein_per_100g,
         "carbohydrates_100g": nutrition.carbs_per_100g,
         "fat_100g": nutrition.fat_per_100g,
         "embedding": _vector_literal(embedding),
-        "source_url": nutrition.source_url,
     }
     try:
         async with _pool.connection() as conn:
@@ -484,8 +480,11 @@ async def _write_user_generated_product(
 
 async def get_product_nutrition(item: str) -> ProductNutrition:
     embedding: list[float] | None = None
+    if _pool is None:
+        emit(ErrorEvent(state="db_pool", detail="Product DB pool not initialized; falling back to web search"))
     if _pool is not None:
         try:
+            emit(ProductNutritionEvent(stage="db_query", outcome="start", item=item))
             embedding = await _embed_item(item)
             db_nutrition = await _lookup_product_nutrition(item, embedding)
             if db_nutrition is not None:

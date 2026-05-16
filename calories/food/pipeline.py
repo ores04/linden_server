@@ -16,7 +16,7 @@ from calories.food.models import (
 from calories.models import FoodComponent, ParsedFoodItem
 from calories.restaurant_agent import estimate_restaurant_item
 from calories.singular_agent import estimate_singular_item
-from log_events import ErrorEvent, emit
+from log_events import ErrorEvent, FoodAgentResultEvent, emit
 
 
 def _sum_optional(values: Iterable[float | None]) -> float | None:
@@ -59,6 +59,15 @@ async def run_food_pipeline(req: FoodPipelineInputModel) -> FoodPipelineOutputMo
         if isinstance(item_result, Exception):
             emit(ErrorEvent(state="food_item", detail=str(item_result)))
             continue
+        emit(FoodAgentResultEvent(
+            item=parsed_item.item,
+            source=item_result.source,
+            calories=item_result.calories,
+            protein=item_result.protein,
+            fat=item_result.fat,
+            carbs=item_result.carbs,
+            reasoning=item_result.reasoning,
+        ))
         components.append(_with_intake_metadata(item_result, parsed_item))
 
     if not components:

@@ -68,6 +68,7 @@ async def run_process_note_pipeline(
                 compound_items=intake.compound_items,
                 restaurant_items=intake.restaurant_items,
                 brand_items=intake.brand_items,
+                note_text=req.text,
             )
         )
         if has_food

@@ -123,7 +123,7 @@ def test_estimate_product_backed_food_item_scales_by_portion(monkeypatch):
             source="db",
         )
 
-    async def fake_portion(item, mode):
+    async def fake_portion(item, mode, note_text=None):
         assert mode == "singular"
         return PortionEstimate(
             grams=150,

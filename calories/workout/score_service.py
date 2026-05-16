@@ -19,7 +19,7 @@ from calories.workout.score_models import (
     WorkoutScoreResult,
 )
 from calories.workout.training_extraction_agent import ExtractedExercise, TrainingExtractionResult
-from log_events import ErrorEvent, emit
+from log_events import ErrorEvent, WorkoutScoreJobEvent, emit
 
 _DEFAULT_BODYWEIGHT_KG = 70.0
 _EXERCISE_MODULES = (
@@ -54,6 +54,14 @@ async def create_workout_score_job(
         supabase_admin.schema("linden_public").table("workout_score_jobs").insert(row).execute()
 
     await asyncio.to_thread(_insert)
+    emit(
+        WorkoutScoreJobEvent(
+            stage="create",
+            outcome="pending",
+            job_id=str(job_id),
+            user_id=user_id,
+        )
+    )
     return WorkoutScoreJobCreateResponse(job_id=job_id)
 
 
@@ -70,6 +78,7 @@ async def get_workout_score_job_for_user(
 
 async def process_workout_score_job(job_id: str) -> None:
     try:
+        emit(WorkoutScoreJobEvent(stage="process", outcome="started", job_id=job_id))
         await _update_job(job_id, {"status": "processing", "error_message": None})
         row = await _fetch_job(job_id)
         if row is None:
@@ -88,6 +97,7 @@ async def process_workout_score_job(job_id: str) -> None:
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
         )
+        emit(WorkoutScoreJobEvent(stage="process", outcome="complete", job_id=job_id))
     except Exception as exc:
         emit(ErrorEvent(state="workout_score_job", detail=str(exc)))
         await _update_job(
@@ -98,6 +108,14 @@ async def process_workout_score_job(job_id: str) -> None:
                 "error_message": str(exc),
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             },
+        )
+        emit(
+            WorkoutScoreJobEvent(
+                stage="process",
+                outcome="failed",
+                job_id=job_id,
+                detail=str(exc),
+            )
         )
 
 

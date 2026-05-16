@@ -38,11 +38,12 @@ def _with_intake_metadata(
 def _food_item_tasks(
     req: FoodPipelineInputModel,
 ) -> list[tuple[ParsedFoodItem, Awaitable[FoodComponent]]]:
+    note_text = req.note_text
     return [
-        *[(item, estimate_singular_item(item.item)) for item in req.singular_items],
-        *[(item, estimate_compound_item(item.item)) for item in req.compound_items],
-        *[(item, estimate_restaurant_item(item.item)) for item in req.restaurant_items],
-        *[(item, estimate_brand_item(item.item)) for item in req.brand_items],
+        *[(item, estimate_singular_item(item.item, note_text=note_text)) for item in req.singular_items],
+        *[(item, estimate_compound_item(item.item, note_text=note_text)) for item in req.compound_items],
+        *[(item, estimate_restaurant_item(item.item, note_text=note_text)) for item in req.restaurant_items],
+        *[(item, estimate_brand_item(item.item, note_text=note_text)) for item in req.brand_items],
     ]
 
 

@@ -510,10 +510,11 @@ async def estimate_product_backed_food_item(
     *,
     source: FoodSource,
     portion_mode: PortionMode,
+    note_text: str | None = None,
 ) -> FoodComponent:
     nutrition, portion = await asyncio.gather(
         get_product_nutrition(item),
-        estimate_food_portion(item, portion_mode),
+        estimate_food_portion(item, portion_mode, note_text=note_text),
     )
     factor = portion.grams / 100.0
     return FoodComponent(

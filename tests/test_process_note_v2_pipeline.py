@@ -98,7 +98,7 @@ def test_legacy_adapter_maps_mixed_v2_outputs_to_composed_response():
 
 
 def test_legacy_endpoint_keeps_old_response_shape(client, monkeypatch):
-    async def fake_pipeline(req):
+    async def fake_pipeline(req, *args, **kwargs):
         return _pipeline_output()
 
     monkeypatch.setattr("calories.service.run_process_note_pipeline", fake_pipeline)
@@ -116,7 +116,7 @@ def test_legacy_endpoint_keeps_old_response_shape(client, monkeypatch):
 
 
 def test_v2_endpoint_returns_pipeline_response_shape(client, monkeypatch):
-    async def fake_pipeline(req):
+    async def fake_pipeline(req, *args, **kwargs):
         return _pipeline_output()
 
     monkeypatch.setattr("calories.process_note.router.run_process_note_pipeline", fake_pipeline)
@@ -142,7 +142,7 @@ def test_v2_endpoint_returns_pipeline_response_shape(client, monkeypatch):
 
 
 def test_v2_endpoint_returns_recovery_carbs_g_for_workout(client, monkeypatch):
-    async def fake_pipeline(req):
+    async def fake_pipeline(req, *args, **kwargs):
         return ProcessNotePipelineOutputModel(
             intake=_intake(workout="30 min run"),
             workout=WorkoutPipelineOutputModel(
@@ -211,7 +211,7 @@ def test_edit_delta_inference_bypasses_food_pipeline(monkeypatch):
 
 
 def test_food_pipeline_rolls_up_carb_flags_alcohol_and_electrolytes(monkeypatch):
-    async def fake_singular_item(item):
+    async def fake_singular_item(item, note_text=None):
         values = {
             "gel": FoodComponent(
                 item="gel",
@@ -289,7 +289,7 @@ def test_food_pipeline_rolls_up_carb_flags_alcohol_and_electrolytes(monkeypatch)
 
 
 def test_food_pipeline_keeps_optional_rollups_null_when_no_component_values(monkeypatch):
-    async def fake_singular_item(item):
+    async def fake_singular_item(item, note_text=None):
         return FoodComponent(
             item=item,
             calories=100,
@@ -320,8 +320,56 @@ def test_food_pipeline_keeps_optional_rollups_null_when_no_component_values(monk
     assert output.mixed_carbs_g == 20.0
 
 
+def test_food_pipeline_passes_note_text_to_product_backed_estimators(monkeypatch):
+    calls = []
+
+    async def fake_singular_item(item, note_text=None):
+        calls.append(("singular", item, note_text))
+        return FoodComponent(
+            item=item,
+            calories=100,
+            protein=4.0,
+            fat=2.0,
+            carbs=18.0,
+            reasoning="singular",
+            source="singular",
+        )
+
+    async def fake_compound_item(item, note_text=None):
+        calls.append(("compound", item, note_text))
+        return FoodComponent(
+            item=item,
+            calories=280,
+            protein=8.0,
+            fat=10.0,
+            carbs=38.0,
+            reasoning="compound",
+            source="compound",
+        )
+
+    monkeypatch.setattr("calories.food.pipeline.estimate_singular_item", fake_singular_item)
+    monkeypatch.setattr("calories.food.pipeline.estimate_compound_item", fake_compound_item)
+
+    output = anyio.run(
+        run_food_pipeline,
+        FoodPipelineInputModel(
+            singular_items=[_food_item("1 Banane")],
+            compound_items=[_food_item("Brötchen mit Nutella")],
+            restaurant_items=[],
+            brand_items=[],
+            note_text="Ich hatte ein Brötchen mit Nutella und 1 Banane.",
+        ),
+    )
+
+    assert output.calories == 380
+    assert calls == [
+        ("singular", "1 Banane", "Ich hatte ein Brötchen mit Nutella und 1 Banane."),
+        ("compound", "Brötchen mit Nutella", "Ich hatte ein Brötchen mit Nutella und 1 Banane."),
+    ]
+
+
 def test_food_pipeline_skips_failed_individual_items(monkeypatch):
-    async def fake_singular_item(item):
+    async def fake_singular_item(item, note_text=None):
         if item == "bad item":
             raise RuntimeError("provider failed")
         return FoodComponent(
@@ -352,10 +400,10 @@ def test_food_pipeline_skips_failed_individual_items(monkeypatch):
 
 
 def test_food_pipeline_routes_restaurant_items_to_restaurant_agent(monkeypatch):
-    async def fail_product_item(item):
+    async def fail_product_item(item, note_text=None):
         raise AssertionError("product-backed estimators should not handle restaurant items")
 
-    async def fake_restaurant_item(item):
+    async def fake_restaurant_item(item, note_text=None):
         return FoodComponent(
             item=item,
             calories=540,
@@ -386,7 +434,7 @@ def test_food_pipeline_routes_restaurant_items_to_restaurant_agent(monkeypatch):
 
 
 def test_food_pipeline_raises_when_all_items_fail(monkeypatch):
-    async def fake_singular_item(item):
+    async def fake_singular_item(item, note_text=None):
         raise RuntimeError("provider failed")
 
     monkeypatch.setattr("calories.food.pipeline.estimate_singular_item", fake_singular_item)

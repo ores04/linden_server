@@ -69,6 +69,15 @@ class WorkoutAgentTurnEvent(LogEvent):
     finish_reason: str
 
 
+class WorkoutScoreJobEvent(LogEvent):
+    event: Literal["workout_score_job"] = "workout_score_job"
+    stage: str
+    outcome: str
+    job_id: str | None = None
+    user_id: str | None = None
+    detail: str | None = None
+
+
 class ErrorEvent(LogEvent):
     level: ClassVar[int] = logging.ERROR
     event: Literal["pipeline_error"] = "pipeline_error"

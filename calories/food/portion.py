@@ -37,17 +37,32 @@ _COMPOUND_PORTION_INSTRUCTIONS = (
 )
 
 
-async def estimate_food_portion(item: str, mode: PortionMode) -> PortionEstimate:
+def _build_compound_user_prompt(item: str, note_text: str | None) -> str:
+    if not note_text:
+        return item
+    return (
+        f'Original note: "{note_text}"\n'
+        f'Target food item to estimate: "{item}"\n\n'
+        "Schätze nur das Ziel-Lebensmittel. Nutze die Originalnotiz nur als Kontext, "
+        "um zu verstehen, welcher Teil der Notiz gemeint ist."
+    )
+
+
+async def estimate_food_portion(
+    item: str,
+    mode: PortionMode,
+    note_text: str | None = None,
+) -> PortionEstimate:
     if mode == "compound":
         return await run_agent(
             _portion_agent(),
             step="food.portion.compound",
             model_name=MODEL_GEMINI_FLASH_LITE,
-            user_prompt=item,
+            user_prompt=_build_compound_user_prompt(item, note_text),
             instructions=_COMPOUND_PORTION_INSTRUCTIONS,
         )
 
-    portion_msgs = build_portion_prompt(item)
+    portion_msgs = build_portion_prompt(item, note_text=note_text)
     return await run_agent(
         _portion_agent(),
         step="food.portion.singular",

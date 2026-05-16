@@ -28,7 +28,7 @@ def adapt_process_note_output_to_legacy_response(
     workout = (
         WorkoutNutriResponse.model_validate(
             {
-                **output.workout.model_dump(exclude={"recovery_carbs_g"}),
+                **output.workout.model_dump(exclude={"recovery_carbs_g", "score_job_id"}),
                 "carbs_g": output.workout.recovery_carbs_g,
             }
         )

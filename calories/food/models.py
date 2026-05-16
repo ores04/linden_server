@@ -19,6 +19,7 @@ class FoodPipelineInputModel(BaseModel):
     compound_items: list[ParsedFoodItem]
     restaurant_items: list[ParsedFoodItem]
     brand_items: list[ParsedFoodItem]
+    note_text: str | None = None
 
 
 class FoodPipelineOutputModel(BaseModel):

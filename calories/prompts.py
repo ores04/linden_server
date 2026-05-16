@@ -120,8 +120,11 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "'auf dem Rad', 'bei km X', 'bei Meile X', 'während des Laufs', 'mid-session', 'on the bike'); "
         "sonst false\n\n"
         "Regeln:\n"
-        "1. Jeder Eintrag gehört zu genau einer Kategorie — AUSNAHME: kalorienhaltige Getränke (siehe Regel 6).\n"
-        "2. Trenne eine Mahlzeit mit mehreren Bestandteilen in einzelne Einträge auf.\n"
+        "1. Jeder verzehrte Lebensmittelanteil darf genau einmal als bewerteter Food-Eintrag erscheinen "
+        "und gehört zu genau einer Kategorie — AUSNAHME: kalorienhaltige Getränke (siehe Regel 6).\n"
+        "2. Trenne eine Mahlzeit nur auf, wenn Bestandteile als getrennte, separat mengenbezogene Lebensmittel "
+        "genannt sind. Wenn eine Phrase ein zusammengehöriges Essen beschreibt, behalte sie als einen "
+        "compound_items-Eintrag. Gib niemals gleichzeitig einen übergeordneten Eintrag und dessen Zutaten aus.\n"
         "3. Wenn kein previous_text angegeben ist, ist edit_delta immer null.\n"
         "4. Wenn previous_text und aktuelle Notiz inhaltlich identisch sind, ist edit_delta null.\n"
         "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback).\n"
@@ -131,6 +134,8 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Beispiele:\n"
         '- "Gel bei km 20 genommen" → {"item": "Gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
         '- "1 Banane vor dem Lauf" → {"item": "1 Banane", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'
+        '- "Brötchen mit Nutella" → genau ein compound_items-Eintrag {"item": "Brötchen mit Nutella", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}; nicht zusätzlich "Brötchen" oder "Nutella"\n'
+        '- "2 Eier und 1 Banane" → zwei singular_items-Einträge, weil beide separat mengenbezogen sind\n'
         '- "Schüssel Haferflocken zum Frühstück" → {"item": "Schüssel Haferflocken", "carb_type": "slow", "fast_carb_flag": false, "intra_session_flag": false}\n'
         '- "Reis mit Hähnchen nach dem Training" → {"item": "Reis mit Hähnchen", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}'
     ),
@@ -166,8 +171,11 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "'at km X', 'at mile X', or similar phrasing indicating consumption during exercise); "
         "otherwise false\n\n"
         "Rules:\n"
-        "1. Every item belongs to exactly one category — EXCEPT caloric beverages (see rule 6).\n"
-        "2. Split a meal with multiple components into separate entries.\n"
+        "1. Each consumed food portion may appear exactly once as a scored food entry "
+        "and belongs to exactly one category — EXCEPT caloric beverages (see rule 6).\n"
+        "2. Split a meal only when components are described as distinct, separately quantified foods. "
+        "When a phrase describes one combined food, keep the phrase as one compound_items entry. "
+        "Never output both a parent item and its child ingredients for the same consumed food.\n"
         "3. If no previous_text is provided, edit_delta is always null.\n"
         "4. If previous_text and current note are substantively identical, edit_delta is null.\n"
         "5. When edit_delta is set, the lists may still be populated (as a fallback).\n"
@@ -177,6 +185,8 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "Examples:\n"
         '- "took a gel at km 20" → {"item": "gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
         '- "1 banana before the run" → {"item": "1 banana", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'
+        '- "Brötchen mit Nutella" → exactly one compound_items entry {"item": "Brötchen mit Nutella", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}; do not also output "Brötchen" or "Nutella"\n'
+        '- "2 eggs and 1 banana" → two singular_items entries because both foods are separately quantified\n'
         '- "bowl of oats for breakfast" → {"item": "bowl of oats", "carb_type": "slow", "fast_carb_flag": false, "intra_session_flag": false}\n'
         '- "rice and chicken post workout" → {"item": "rice and chicken", "carb_type": "mixed", "fast_carb_flag": false, "intra_session_flag": false}'
     ),
@@ -319,9 +329,26 @@ def build_intake_prompt(text: str, previous_text: str | None = None, lang: str =
     return [{"role": "system", "content": _INTAKE_SYSTEM[lang]}, {"role": "user", "content": user}]
 
 
-def build_portion_prompt(item: str, lang: str = "de") -> list[dict]:
+def build_portion_prompt(item: str, lang: str = "de", note_text: str | None = None) -> list[dict]:
     """Ask for a gram estimate of the described portion."""
-    return [{"role": "system", "content": _PORTION_SYSTEM[lang]}, {"role": "user", "content": item}]
+    if note_text:
+        if lang == "de":
+            user = (
+                f'Original note: "{note_text}"\n'
+                f'Target food item to estimate: "{item}"\n\n'
+                "Schätze nur das Ziel-Lebensmittel. Nutze die Originalnotiz nur als Kontext, "
+                "um zu verstehen, welcher Teil der Notiz gemeint ist."
+            )
+        else:
+            user = (
+                f'Original note: "{note_text}"\n'
+                f'Target food item to estimate: "{item}"\n\n'
+                "Estimate only the target food item. Use the original note only as context "
+                "to understand which part of the note is being classified."
+            )
+    else:
+        user = item
+    return [{"role": "system", "content": _PORTION_SYSTEM[lang]}, {"role": "user", "content": user}]
 
 
 def build_restaurant_search_prompt(item: str, lang: str = "de") -> list[dict]:

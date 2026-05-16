@@ -29,7 +29,7 @@ def _restaurant_extract_agent() -> Agent[None, RestaurantExtract]:
     )
 
 
-async def estimate_restaurant_item(item: str) -> FoodComponent:
+async def estimate_restaurant_item(item: str, note_text: str | None = None) -> FoodComponent:
     # Step 1: Perplexity search for official nutrition data
     search_msgs = build_restaurant_search_prompt(item)
     search_result = await run_agent(
@@ -56,7 +56,7 @@ async def estimate_restaurant_item(item: str) -> FoodComponent:
     # Step 3: Low confidence → fall back to compound agent
     if extract.confidence == "low":
         from calories.compound_agent import estimate_compound_item
-        fallback = await estimate_compound_item(item)
+        fallback = await estimate_compound_item(item, note_text=note_text)
         return FoodComponent(
             item=fallback.item,
             calories=fallback.calories,

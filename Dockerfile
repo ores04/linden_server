@@ -12,11 +12,11 @@ ENV UV_LINK_MODE=copy
 
 # Install project dependencies into a virtual environment
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project --no-dev
+RUN uv sync --frozen --no-install-project --no-dev --no-extra eval
 
 # Copy application code and finalize sync
 COPY . /app
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --no-extra eval
 
 
 # --- Final Stage ---

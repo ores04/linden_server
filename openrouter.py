@@ -1,4 +1,5 @@
 import base64
+import math
 import os
 from typing import Any
 
@@ -28,6 +29,7 @@ posthog = Posthog(
 class OpenRouterClient:
     def __init__(self, api_key: str | None = None):
         _key = api_key or OPENROUTER_API_KEY
+        self._api_key: str = _key or ""
         self._client = AsyncOpenAI(
             api_key=_key,
             base_url=OPENROUTER_BASE_URL,
@@ -36,6 +38,48 @@ class OpenRouterClient:
             api_key=_key,
             base_url=OPENROUTER_BASE_URL,
         )
+
+    async def get_generation_cost_cents(self, generation_id: str) -> int:
+        """
+        Fetch the cost of a completed generation from OpenRouter's generation API.
+        Returns cost in integer cents (ceiling-rounded), or 0 if unavailable.
+        """
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(
+                f"{OPENROUTER_BASE_URL}/generation",
+                params={"id": generation_id},
+                headers={"Authorization": f"Bearer {self._api_key}"},
+            )
+        if response.status_code != 200:
+            return 0
+        data = response.json()
+        cost_usd = (data.get("data") or {}).get("total_cost")
+        if cost_usd is None:
+            return 0
+        try:
+            return math.ceil(float(cost_usd) * 100)
+        except (TypeError, ValueError):
+            return 0
+
+    async def chat_with_cost(
+        self,
+        model: str,
+        messages: list[dict],
+        response_format: dict | None = None,
+    ) -> tuple[str, int]:
+        """
+        Like chat(), but also fetches the generation cost via OpenRouter's generation endpoint.
+        Returns (response_text, cost_cents). Cost is 0 on any failure.
+        """
+        completion = await self.chat_raw(model, messages, response_format=response_format)
+        text = completion.choices[0].message.content or ""
+        cost_cents = 0
+        if completion.id:
+            try:
+                cost_cents = await self.get_generation_cost_cents(completion.id)
+            except Exception:
+                pass
+        return text, cost_cents
 
     async def chat(
         self,
@@ -108,7 +152,7 @@ class OpenRouterClient:
             response = await client.post(
                 f"{OPENROUTER_BASE_URL}/audio/transcriptions",
                 headers={
-                    "Authorization": f"Bearer {_openrouter_api_key()}",
+                    "Authorization": f"Bearer {self._api_key or _openrouter_api_key()}",
                     "Content-Type": "application/json",
                 },
                 json=payload,

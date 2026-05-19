@@ -1,18 +1,23 @@
 import asyncio
 import json
+import logging
 import math
 import re
+import time
 from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
 from openrouter import GEMINI_FLASH_LITE, JSON_FORMAT
 
+from cs.metrics import record_question_answered
 from cs.openrouter_client import router_client
 from cs.processing.vision import analyze_screenshot
 from cs.projects.service import get_project
 from cs.supabase_client import get_supabase_client
 from cs.tutorial.models import TutorialQueryResponse, TutorialScreen, TutorialStep
+
+logger = logging.getLogger(__name__)
 
 MIN_TARGET_CONFIDENCE = 0.35
 TOP_CANDIDATE_COUNT = 6
@@ -49,6 +54,7 @@ class _Element:
     type: str | None
     label: str | None
     bbox: dict[str, float] | None
+    is_primary: bool
     predicted_action: str | None
     leads_to_description: str | None
 
@@ -101,6 +107,8 @@ async def generate_tutorial_query(
     if await get_project(user_id=user_id, project_id=project_id) is None:
         return None
 
+    t_start = time.monotonic()
+    total_cost_cents = 0
     query = text.strip()
     context = await _fetch_graph_context(project_id)
     if not context.screens:
@@ -111,13 +119,18 @@ async def generate_tutorial_query(
             match_reason="The project has no indexed screens.",
         )
 
-    target = await _select_target_screen(query, context, locale)
+    target, rerank_cost = await _select_target_screen(query, context, locale)
+    total_cost_cents += rerank_cost
+
     if target.screen is None:
+        duration_ms = int((time.monotonic() - t_start) * 1000)
+        questions_this_period = await _record_question_metric(project_id, duration_ms, total_cost_cents)
         return TutorialQueryResponse(
             answer_text=_no_target_answer(locale),
             needs_clarification=True,
             confidence=target.confidence,
             match_reason=target.reason,
+            questions_this_period=questions_this_period,
         )
 
     start_screen = await _resolve_start_screen(
@@ -138,7 +151,11 @@ async def generate_tutorial_query(
         locale=locale,
         no_path=no_path,
     )
-    steps = await _rewrite_step_instructions(steps, query=query, locale=locale)
+    steps, rewrite_cost = await _rewrite_step_instructions(steps, query=query, locale=locale)
+    total_cost_cents += rewrite_cost
+
+    duration_ms = int((time.monotonic() - t_start) * 1000)
+    questions_this_period = await _record_question_metric(project_id, duration_ms, total_cost_cents)
 
     needs_clarification = target.needs_clarification or no_path
     return TutorialQueryResponse(
@@ -154,7 +171,20 @@ async def generate_tutorial_query(
         target_screen=_screen_model(target.screen),
         steps=steps,
         match_reason=target.reason,
+        questions_this_period=questions_this_period,
     )
+
+
+async def _record_question_metric(project_id: str, duration_ms: int, cost_cents: int) -> int | None:
+    try:
+        return await record_question_answered(
+            project_id=project_id,
+            duration_ms=duration_ms,
+            cost_cents=cost_cents,
+        )
+    except Exception:
+        logger.exception("Failed to record question_answered metric (non-critical)")
+        return None
 
 
 async def _fetch_graph_context(project_id: str) -> _GraphContext:
@@ -170,7 +200,7 @@ async def _fetch_graph_context(project_id: str) -> _GraphContext:
         elements_response = (
             client.table("cs_elements")
             .select(
-                "id,screen_id,element_id,type,label,bbox,predicted_action,leads_to_description"
+                "id,screen_id,element_id,type,label,bbox,is_primary,predicted_action,leads_to_description"
             )
             .eq("project_id", project_id)
             .execute()
@@ -216,6 +246,7 @@ async def _fetch_graph_context(project_id: str) -> _GraphContext:
             type=_clean(row.get("type")),
             label=_clean(row.get("label")),
             bbox=_normalize_bbox(row.get("bbox")),
+            is_primary=bool(row.get("is_primary")),
             predicted_action=_clean(row.get("predicted_action")),
             leads_to_description=_clean(row.get("leads_to_description")),
         )
@@ -247,13 +278,13 @@ async def _select_target_screen(
     query: str,
     context: _GraphContext,
     locale: str,
-) -> _TargetChoice:
+) -> tuple[_TargetChoice, int]:
     ranked = await _rank_screens(query, context)
     if not ranked:
-        return _TargetChoice(None, 0.0, "No candidate screens were available.", True)
+        return _TargetChoice(None, 0.0, "No candidate screens were available.", True), 0
 
     top = ranked[:TOP_CANDIDATE_COUNT]
-    llm_choice = await _llm_rerank_target(query=query, candidates=top, locale=locale)
+    llm_choice, cost_cents = await _llm_rerank_target(query=query, candidates=top, locale=locale)
     if llm_choice is not None:
         screen_id = _match_screen_id(llm_choice.get("screen_id"), context.screens)
         if screen_id is not None:
@@ -263,17 +294,17 @@ async def _select_target_screen(
                 confidence,
                 _clean(llm_choice.get("reason")) or top[0].reason,
                 bool(llm_choice.get("needs_clarification")) or confidence < MIN_TARGET_CONFIDENCE,
-            )
+            ), cost_cents
 
     best = top[0]
     if best.score <= 0.0:
-        return _TargetChoice(None, 0.0, "No candidate screen matched the question.", True)
+        return _TargetChoice(None, 0.0, "No candidate screen matched the question.", True), cost_cents
     return _TargetChoice(
         best.screen,
         best.score,
         best.reason,
         best.score < MIN_TARGET_CONFIDENCE,
-    )
+    ), cost_cents
 
 
 async def _rank_screens(query: str, context: _GraphContext) -> list[_RankedScreen]:
@@ -335,7 +366,7 @@ async def _llm_rerank_target(
     query: str,
     candidates: list[_RankedScreen],
     locale: str,
-) -> dict[str, Any] | None:
+) -> tuple[dict[str, Any] | None, int]:
     payload = {
         "locale": locale,
         "user_question": query,
@@ -363,11 +394,11 @@ async def _llm_rerank_target(
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     try:
-        raw = await router_client.chat(GEMINI_FLASH_LITE, messages, response_format=JSON_FORMAT)
+        raw, cost_cents = await router_client.chat_with_cost(GEMINI_FLASH_LITE, messages, response_format=JSON_FORMAT)
         parsed = _parse_json_object(raw)
     except Exception:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+        return None, 0
+    return (parsed if isinstance(parsed, dict) else None), cost_cents
 
 
 async def _resolve_start_screen(
@@ -432,22 +463,30 @@ def _build_steps(
     no_path: bool,
 ) -> list[TutorialStep]:
     if no_path:
+        primary = _primary_element(context, target_screen.id)
         return [
             TutorialStep(
                 screen_id=target_screen.id,
                 screen_label=target_screen.label,
                 screenshot_url=target_screen.screenshot_url,
                 instruction=_target_instruction(target_screen, locale),
+                action_element_id=primary.element_id if primary is not None else None,
+                action_label=primary.label if primary is not None else None,
+                bbox=primary.bbox if primary is not None else None,
             )
         ]
 
     if not path:
+        primary = _primary_element(context, start_screen.id)
         return [
             TutorialStep(
                 screen_id=start_screen.id,
                 screen_label=start_screen.label,
                 screenshot_url=start_screen.screenshot_url,
                 instruction=_already_there_instruction(locale),
+                action_element_id=primary.element_id if primary is not None else None,
+                action_label=primary.label if primary is not None else None,
+                bbox=primary.bbox if primary is not None else None,
             )
         ]
 
@@ -460,6 +499,7 @@ def _build_steps(
             else None
         )
         action_label = _action_label(edge, element)
+        bbox = (element.bbox if element is not None else None) or _raw_json_bbox(source, edge.from_element_id)
         steps.append(
             TutorialStep(
                 screen_id=source.id,
@@ -468,7 +508,7 @@ def _build_steps(
                 instruction=_tap_instruction(action_label, locale),
                 action_element_id=edge.from_element_id,
                 action_label=action_label,
-                bbox=element.bbox if element is not None else None,
+                bbox=bbox,
                 edge_id=edge.id,
             )
         )
@@ -489,9 +529,9 @@ async def _rewrite_step_instructions(
     *,
     query: str,
     locale: str,
-) -> list[TutorialStep]:
+) -> tuple[list[TutorialStep], int]:
     if not steps:
-        return steps
+        return steps, 0
     payload = {
         "locale": locale,
         "user_question": query,
@@ -517,13 +557,13 @@ async def _rewrite_step_instructions(
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     try:
-        raw = await router_client.chat(GEMINI_FLASH_LITE, messages, response_format=JSON_FORMAT)
+        raw, cost_cents = await router_client.chat_with_cost(GEMINI_FLASH_LITE, messages, response_format=JSON_FORMAT)
         parsed = _parse_json_object(raw)
     except Exception:
-        return steps
+        return steps, 0
     instructions = parsed.get("instructions") if isinstance(parsed, dict) else None
     if not isinstance(instructions, list):
-        return steps
+        return steps, cost_cents
 
     by_index: dict[int, str] = {}
     for item in instructions:
@@ -537,7 +577,7 @@ async def _rewrite_step_instructions(
     return [
         step.model_copy(update={"instruction": by_index.get(index, step.instruction)})
         for index, step in enumerate(steps)
-    ]
+    ], cost_cents
 
 
 def _screen_doc(screen: _Screen, context: _GraphContext | None) -> str:
@@ -647,6 +687,26 @@ def _screen_model(screen: _Screen) -> TutorialScreen:
         screen_type=screen.screen_type,
         screenshot_url=screen.screenshot_url,
     )
+
+
+def _primary_element(context: _GraphContext, screen_id: str) -> _Element | None:
+    elements = context.elements_by_screen.get(screen_id, [])
+    for el in elements:
+        if el.is_primary:
+            return el
+    return None
+
+
+def _raw_json_bbox(screen: _Screen, element_id: str | None) -> dict[str, float] | None:
+    if element_id is None:
+        return None
+    raw_elements = screen.raw_json.get("elements")
+    if not isinstance(raw_elements, list):
+        return None
+    for item in raw_elements:
+        if isinstance(item, dict) and item.get("element_id") == element_id:
+            return _normalize_bbox(item.get("bbox"))
+    return None
 
 
 def _action_label(edge: _Edge, element: _Element | None) -> str:

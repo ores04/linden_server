@@ -28,3 +28,4 @@ class TutorialQueryResponse(BaseModel):
     target_screen: TutorialScreen | None = None
     steps: list[TutorialStep] = Field(default_factory=list)
     match_reason: str | None = None
+    questions_this_period: int | None = None

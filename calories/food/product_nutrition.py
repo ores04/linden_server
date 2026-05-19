@@ -8,7 +8,7 @@ import re
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from pydantic_ai import Agent
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -48,13 +48,18 @@ class ProductCandidate(BaseModel):
     brands: str | None = None
     product_name: str | None = None
     brand_name: str | None = None
-    energy_kcal_100g: float
-    proteins_100g: float
-    carbohydrates_100g: float
-    fat_100g: float
+    energy_kcal_100g: float = 0.0
+    proteins_100g: float = 0.0
+    carbohydrates_100g: float = 0.0
+    fat_100g: float = 0.0
     serving_size: str | None = None
     image_url: str | None = None
     similarity: float
+
+    @field_validator("energy_kcal_100g", "proteins_100g", "carbohydrates_100g", "fat_100g", mode="before")
+    @classmethod
+    def coerce_none_to_zero(cls, v: object) -> float:
+        return 0.0 if v is None else v
 
 
 class ProductMatchDecision(BaseModel):
@@ -451,10 +456,48 @@ async def _write_user_generated_product(
         "fat_100g": nutrition.fat_per_100g,
         "embedding": _vector_literal(embedding),
     }
+    food_products_query = """
+        INSERT INTO public.food_products (
+            id,
+            code,
+            url,
+            product_name,
+            brand_name,
+            energy_kcal_100g,
+            proteins_100g,
+            carbohydrates_100g,
+            fat_100g,
+            embedding
+        )
+        VALUES (
+            %(code)s,
+            %(code)s,
+            'https://effort-less.de',
+            %(product_name)s,
+            %(brand_name)s,
+            %(energy_kcal_100g)s,
+            %(proteins_100g)s,
+            %(carbohydrates_100g)s,
+            %(fat_100g)s,
+            %(embedding)s::vector
+        )
+        ON CONFLICT (id) DO UPDATE SET
+            product_name = EXCLUDED.product_name,
+            brand_name = EXCLUDED.brand_name,
+            energy_kcal_100g = EXCLUDED.energy_kcal_100g,
+            proteins_100g = EXCLUDED.proteins_100g,
+            carbohydrates_100g = EXCLUDED.carbohydrates_100g,
+            fat_100g = EXCLUDED.fat_100g,
+            embedding = EXCLUDED.embedding;
+    """
     try:
         async with _pool.connection() as conn:
             await asyncio.wait_for(
                 conn.execute(query, params),
+                timeout=PRODUCT_DB_TIMEOUT_SECONDS,
+            )
+            await asyncio.wait_for(
+                conn.execute(food_products_query, params),
                 timeout=PRODUCT_DB_TIMEOUT_SECONDS,
             )
     except Exception as exc:

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import mimetypes
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from log_events import ErrorEvent, emit
 from cs.graph.service import resolve_open_edges
 from cs.jobs.models import ScreenshotImage
 from cs.jobs.service import _fetch_job, _update_job
+from cs.metrics import record_screen_indexed
 from cs.processing.vision import analyze_screenshot
 from cs.supabase_client import get_supabase_client
 
@@ -84,6 +86,8 @@ async def process_screens(
     job_id: str, image_data_list: list[ScreenshotImage], project_id: str
 ) -> None:
     processed_count = 0
+    job_failed = False
+    t_start = time.monotonic()
     try:
         await _update_job(job_id, {"status": "processing", "error_message": None})
 
@@ -104,6 +108,7 @@ async def process_screens(
         await resolve_open_edges(job_id)
         await _update_job(job_id, {"status": "complete", "processed_count": processed_count})
     except Exception as exc:
+        job_failed = True
         logger.exception("CS screenshot job failed", extra={"job_id": job_id})
         emit(ErrorEvent(state="cs_process_screens", detail=str(exc)))
         try:
@@ -117,6 +122,16 @@ async def process_screens(
             )
         except Exception:
             logger.exception("Failed to mark CS screenshot job as failed", extra={"job_id": job_id})
+    finally:
+        try:
+            await record_screen_indexed(
+                project_id=project_id,
+                screens_count=processed_count,
+                job_failed=job_failed,
+                indexing_seconds=time.monotonic() - t_start,
+            )
+        except Exception:
+            logger.exception("Failed to record screen_indexed metric (non-critical)")
 
 
 async def _upload_screenshot(job_id: str, image_data: ScreenshotImage) -> str:

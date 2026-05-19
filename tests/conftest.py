@@ -16,6 +16,15 @@ _env_patch = patch.dict(os.environ, {
     "NOTION_API_KEY": "test-notion-key",
     "NOTION_ISSUES_DATA_SOURCE_ID": "test-data-source-id",
     "NOTION_VERSION": "2026-03-11",
+    "STRIPE_SECRET_KEY": "sk_test_123",
+    "STRIPE_WEBHOOK_SECRET": "whsec_test",
+    "FRONTEND_ORIGIN": "https://example.com",
+    "STRIPE_PRICE_STARTER_MONTHLY": "price_starter_monthly",
+    "STRIPE_PRICE_STARTER_YEARLY": "price_starter_yearly",
+    "STRIPE_PRICE_GROWTH_MONTHLY": "price_growth_monthly",
+    "STRIPE_PRICE_GROWTH_YEARLY": "price_growth_yearly",
+    "STRIPE_PRICE_BUSINESS_MONTHLY": "price_business_monthly",
+    "STRIPE_PRICE_BUSINESS_YEARLY": "price_business_yearly",
 })
 _supabase_patch = patch("supabase.create_client", return_value=MagicMock())
 

@@ -15,7 +15,8 @@ def emit(event: LogEvent) -> None:
     data = event.model_dump()
     data.pop("ts", None)
     event_name = data.pop("event")
-    msg = event_name + " " + " ".join(str(v) for v in data.values() if v is not None)
+    scalars = " ".join(str(v) for v in data.values() if v is not None and not isinstance(v, (dict, list)))
+    msg = (event_name + " " + scalars).strip()
     if event.level >= logging.ERROR:
         logfire.error(msg, **data)
     else:

@@ -192,6 +192,37 @@ register(ExerciseBaseModel(
 ))
 
 # ---------------------------------------------------------------------------
+# Assault Bike / Air Bike
+# ---------------------------------------------------------------------------
+# Fan bike conditioning combines hard quad/pedal work with upper-body push/pull.
+# Scored as time-based because user notes usually provide duration or intervals.
+# ---------------------------------------------------------------------------
+register(ExerciseBaseModel(
+    exercise_id="assault_bike",
+    display_name="Assault Bike",
+    aliases=["assault bike", "air bike", "echo bike", "fan bike", "bike erg intervals"],
+    bucket_distribution=BucketDistribution(
+        quad_knee=0.50,
+        upper_front=0.20,
+        upper_back=0.15,
+        posterior=0.05,
+        cns=0.10,
+    ),
+    eccentric_coefficients={
+        "quad_knee": 1.0,
+        "upper_front": 1.0,
+        "upper_back": 1.0,
+        "posterior": 1.0,
+    },
+    tendon_coefficient=0.60,
+    cns_demand="high",
+    load_type="time",
+    cardiac_primary=True,
+    hyrox_relevance="medium",
+    hyrox_station=None,
+))
+
+# ---------------------------------------------------------------------------
 # Swimming — Easy (Zone 1/2)
 # ---------------------------------------------------------------------------
 # Upper-body pull and push dominant (stroke mechanics); posterior hip

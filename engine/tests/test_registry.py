@@ -47,6 +47,25 @@ def test_hyrox_exercises_registered():
     assert lookup("wall_ball") is not None
 
 
+@pytest.mark.parametrize(
+    ("name", "exercise_id"),
+    [
+        ("BSS", "bulgarian_split_squat"),
+        ("DB row", "dumbbell_row"),
+        ("kettlebell swing", "kettlebell_swing"),
+        ("push-up", "push_up"),
+        ("assault bike", "assault_bike"),
+        ("burpee", "burpee"),
+        ("incline bench", "bench_press"),
+        ("dead bug", "dead_bug"),
+    ],
+)
+def test_common_exercise_aliases_match(name, exercise_id):
+    result = fuzzy_match(name)
+    assert result is not None
+    assert result.exercise_id == exercise_id
+
+
 def test_no_duplicate_registration():
     with pytest.raises(ValueError):
         register(ExerciseBaseModel(

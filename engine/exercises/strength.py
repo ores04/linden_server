@@ -194,6 +194,44 @@ register(ExerciseBaseModel(
 ))
 
 # ---------------------------------------------------------------------------
+# Bulgarian Split Squat
+# ---------------------------------------------------------------------------
+# Unilateral split squat with strong quad/knee demand and meaningful glute
+# contribution. Commonly logged as BSS; external load may be dumbbells,
+# kettlebells, barbell, or bodyweight.
+# ---------------------------------------------------------------------------
+register(ExerciseBaseModel(
+    exercise_id="bulgarian_split_squat",
+    display_name="Bulgarian Split Squat",
+    aliases=[
+        "bulgarian split squat",
+        "bss",
+        "rear foot elevated split squat",
+        "rfess",
+        "split squat",
+        "db bulgarian split squat",
+        "dumbbell bulgarian split squat",
+    ],
+    bucket_distribution=BucketDistribution(
+        quad_knee=0.62,
+        posterior=0.28,
+        cns=0.10,
+        upper_back=0.0,
+        upper_front=0.0,
+    ),
+    eccentric_coefficients={
+        "quad_knee": 1.4,
+        "posterior": 1.25,
+    },
+    tendon_coefficient=0.70,
+    cns_demand="medium",
+    load_type="weight",
+    unilateral=True,
+    hyrox_relevance="high",
+    hyrox_station=None,
+))
+
+# ---------------------------------------------------------------------------
 # Nordic Curl
 # ---------------------------------------------------------------------------
 # The entire movement IS the eccentric phase — hamstrings work maximally
@@ -280,6 +318,34 @@ register(ExerciseBaseModel(
     },
     tendon_coefficient=0.65,   # Hamstring and erector tendon load under hinge
     cns_demand="medium",       # Heavy compound but lower systemic demand than deadlift
+    load_type="weight",
+    hyrox_relevance="medium",
+    hyrox_station=None,
+))
+
+# ---------------------------------------------------------------------------
+# Kettlebell Swing
+# ---------------------------------------------------------------------------
+# Ballistic hip hinge. Posterior chain drives the bell; upper back and CNS
+# stabilize the pattern. Eccentric demand comes from controlling the downswing.
+# ---------------------------------------------------------------------------
+register(ExerciseBaseModel(
+    exercise_id="kettlebell_swing",
+    display_name="Kettlebell Swing",
+    aliases=["kettlebell swing", "kb swing", "russian swing", "american swing"],
+    bucket_distribution=BucketDistribution(
+        posterior=0.65,
+        upper_back=0.15,
+        cns=0.15,
+        quad_knee=0.05,
+        upper_front=0.0,
+    ),
+    eccentric_coefficients={
+        "posterior": 1.3,
+        "upper_back": 1.0,
+    },
+    tendon_coefficient=0.62,
+    cns_demand="medium",
     load_type="weight",
     hyrox_relevance="medium",
     hyrox_station=None,
@@ -418,7 +484,16 @@ register(ExerciseBaseModel(
 register(ExerciseBaseModel(
     exercise_id="bench_press",
     display_name="Bench Press",
-    aliases=["bench press", "barbell bench press", "flat bench", "chest press"],
+    aliases=[
+        "bench press",
+        "barbell bench press",
+        "flat bench",
+        "chest press",
+        "incline bench",
+        "incline bench press",
+        "incline db bench",
+        "incline dumbbell bench press",
+    ],
     bucket_distribution=BucketDistribution(
         upper_front=0.80,
         upper_back=0.10,
@@ -436,6 +511,67 @@ register(ExerciseBaseModel(
     cns_demand="medium",
     load_type="weight",
     hyrox_relevance="low",
+    hyrox_station=None,
+))
+
+# ---------------------------------------------------------------------------
+# Push-Up
+# ---------------------------------------------------------------------------
+# Bodyweight horizontal press. Upper-front dominant with core and shoulder
+# stabilisation. Hyphenated and plural forms are common in notes.
+# ---------------------------------------------------------------------------
+register(ExerciseBaseModel(
+    exercise_id="push_up",
+    display_name="Push-Up",
+    aliases=["push up", "push-up", "pushup", "push ups", "push-ups", "pushups"],
+    bucket_distribution=BucketDistribution(
+        upper_front=0.70,
+        cns=0.15,
+        posterior=0.10,
+        upper_back=0.05,
+        quad_knee=0.0,
+    ),
+    eccentric_coefficients={
+        "upper_front": 1.1,
+        "posterior": 1.0,
+    },
+    tendon_coefficient=0.60,
+    cns_demand="low",
+    load_type="bodyweight",
+    bodyweight_fraction=0.65,
+    hyrox_relevance="medium",
+    hyrox_station=None,
+))
+
+# ---------------------------------------------------------------------------
+# Burpee
+# ---------------------------------------------------------------------------
+# Full-body bodyweight conditioning movement without the Hyrox broad-jump
+# distance component. Repeated floor contacts load upper-front, quad, CNS, and
+# posterior buckets.
+# ---------------------------------------------------------------------------
+register(ExerciseBaseModel(
+    exercise_id="burpee",
+    display_name="Burpee",
+    aliases=["burpee", "burpees", "standard burpee"],
+    bucket_distribution=BucketDistribution(
+        quad_knee=0.40,
+        upper_front=0.30,
+        cns=0.20,
+        posterior=0.10,
+        upper_back=0.0,
+    ),
+    eccentric_coefficients={
+        "quad_knee": 1.3,
+        "upper_front": 1.1,
+        "posterior": 1.1,
+        "cns": 1.0,
+    },
+    tendon_coefficient=0.68,
+    cns_demand="medium",
+    load_type="bodyweight",
+    bodyweight_fraction=1.0,
+    hyrox_relevance="high",
     hyrox_station=None,
 ))
 

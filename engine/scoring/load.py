@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from engine.exercises.models import ExerciseBaseModel
+from engine.scoring.intensity import adjusted_load_for_intensity, intensity_modifier, rpe_load_modifier
 from engine.scoring.models import BucketLoadResult, BucketScores, LoadResult
 
 _CNS_MODIFIER: dict[str, float] = {
@@ -118,9 +119,10 @@ def calculate_session_load(
 
     Steps:
       1. raw_load      = calculate_raw_load(...)
-      2. buckets       = distribute_to_buckets(exercise, raw_load, bodyweight_kg)
-      3. cns_modifier  = base from exercise.cns_demand; +0.1 if rpe >= 9
-      4. Return LoadResult
+      2. adjusted_load = weighted intensity modifier or RPE modifier
+      3. buckets       = distribute_to_buckets(exercise, adjusted_load)
+      4. cns_modifier  = base from exercise.cns_demand; +0.1 if rpe >= 9
+      5. Return LoadResult
     """
     raw_load = calculate_raw_load(
         sets=sets,
@@ -132,7 +134,23 @@ def calculate_session_load(
         unilateral=exercise.unilateral,
     )
 
-    buckets = distribute_to_buckets(exercise, raw_load)
+    relative_intensity: float | None = None
+    load_modifier = 1.0
+    adjusted_load = raw_load
+
+    if exercise.load_type == "weight" and weight_kg > 0.0 and reps > 0:
+        adjusted_load, relative_intensity = adjusted_load_for_intensity(
+            raw_load=raw_load,
+            weight_kg=weight_kg,
+            reps=reps,
+            rpe=rpe,
+        )
+        load_modifier = intensity_modifier(relative_intensity)
+    else:
+        load_modifier = rpe_load_modifier(rpe)
+        adjusted_load = raw_load * load_modifier
+
+    buckets = distribute_to_buckets(exercise, adjusted_load)
 
     cns_modifier = _CNS_MODIFIER.get(exercise.cns_demand, 1.0)
     if rpe is not None and rpe >= _RPE_HIGH_THRESHOLD:
@@ -141,6 +159,9 @@ def calculate_session_load(
     return LoadResult(
         exercise_id=exercise.exercise_id,
         total_raw_load=raw_load,
+        total_adjusted_load=adjusted_load,
         buckets=buckets,
         cns_modifier=cns_modifier,
+        relative_intensity=relative_intensity,
+        intensity_modifier=load_modifier,
     )

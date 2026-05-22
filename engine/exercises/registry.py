@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
+
 from engine.exercises.models import ExerciseBaseModel
 
 EXERCISE_REGISTRY: dict[str, ExerciseBaseModel] = {}
-_ALIAS_INDEX: dict[str, str] = {}  # alias (lowercased) → exercise_id, internal
+_ALIAS_INDEX: dict[str, str] = {}  # normalised alias → exercise_id, internal
 
 
 def register(exercise: ExerciseBaseModel) -> None:
@@ -11,8 +13,8 @@ def register(exercise: ExerciseBaseModel) -> None:
     if exercise.exercise_id in EXERCISE_REGISTRY:
         raise ValueError(f"Exercise '{exercise.exercise_id}' is already registered.")
     EXERCISE_REGISTRY[exercise.exercise_id] = exercise
-    for alias in exercise.aliases:
-        _ALIAS_INDEX[alias.lower()] = exercise.exercise_id
+    for alias in [exercise.display_name, exercise.exercise_id, *exercise.aliases]:
+        _ALIAS_INDEX[_normalise_exercise_name(alias)] = exercise.exercise_id
 
 
 def lookup(exercise_id: str) -> ExerciseBaseModel | None:
@@ -31,11 +33,11 @@ def fuzzy_match(name: str) -> ExerciseBaseModel | None:
 
     Returns first match found or None. Pure string matching only.
     """
-    lowered = name.lower()
+    lowered = _normalise_exercise_name(name)
 
     # 1. Exact match on exercise_id
     for exercise_id, exercise in EXERCISE_REGISTRY.items():
-        if exercise_id.lower() == lowered:
+        if _normalise_exercise_name(exercise_id) == lowered:
             return exercise
 
     # 2. Exact match on any alias
@@ -53,3 +55,10 @@ def fuzzy_match(name: str) -> ExerciseBaseModel | None:
 def all_exercises() -> list[ExerciseBaseModel]:
     """Return all registered exercises sorted by exercise_id."""
     return sorted(EXERCISE_REGISTRY.values(), key=lambda e: e.exercise_id)
+
+
+def _normalise_exercise_name(name: str) -> str:
+    lowered = name.lower().replace("&", " and ")
+    lowered = lowered.replace("'", "")
+    lowered = re.sub(r"[^a-z0-9]+", " ", lowered)
+    return re.sub(r"\s+", " ", lowered).strip()

@@ -54,3 +54,18 @@ def adjusted_load_for_intensity(
     relative_intensity = weight_kg / estimated_1rm
     adjusted_load = raw_load * intensity_modifier(relative_intensity)
     return adjusted_load, relative_intensity
+
+
+def rpe_load_modifier(rpe: float | None) -> float:
+    """Map subjective effort to a simple load modifier for non-weighted work.
+
+    RPE 9 increases load by 10%, RPE 10 by 20%. Easier efforts stay at 1.0 for
+    the first product version to avoid over-penalising sparse workout notes.
+    """
+    if rpe is None:
+        return 1.0
+    if rpe >= 10.0:
+        return 1.2
+    if rpe >= 9.0:
+        return 1.1
+    return 1.0

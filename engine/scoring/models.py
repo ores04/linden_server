@@ -20,8 +20,11 @@ class LoadResult(BaseModel):
 
     exercise_id: str
     total_raw_load: float
+    total_adjusted_load: float | None = None
     buckets: list[BucketLoadResult]
     cns_modifier: float = 1.0
+    relative_intensity: float | None = None
+    intensity_modifier: float | None = None
     confidence: float = 1.0  # 0–1
 
 

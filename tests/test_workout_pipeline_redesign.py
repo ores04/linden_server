@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
 from uuid import UUID
 
 import anyio
@@ -11,9 +12,15 @@ from calories.models import WorkoutNutriResponse
 from calories.workout.models import SessionClassification
 from calories.workout.pipeline import run_workout_pipeline
 from calories.workout.pipeline_models import WorkoutPipelineInputModel
-from calories.workout.score_models import WorkoutScoreJobCreateResponse, WorkoutScoreJobStatusResponse
+from calories.workout.score_models import (
+    WorkoutScoreBucketState,
+    WorkoutScoreJobCreateResponse,
+    WorkoutScoreJobStatusResponse,
+    WorkoutScoreResult,
+)
 from calories.workout.checkin_extraction_agent import CheckinExtractionResult
 from calories.workout.training_extraction_agent import TrainingExtractionResult
+from engine.scoring.models import BucketScores
 from main import app
 
 JOB_ID = "11111111-1111-1111-1111-111111111111"
@@ -189,21 +196,48 @@ def test_score_job_success_writes_complete_result_only(monkeypatch):
             "error_message": None,
         }
 
-    def fake_calculate(*, extraction, user_weight_kg):
-        return SimpleNamespace(model_dump=lambda: {"readiness": 88.0})
+    async def fake_apply_delta(**kwargs):
+        assert kwargs["user_id"] == USER_ID
+        assert kwargs["workout_score_job_id"] == JOB_ID
+        assert kwargs["bucket_load_delta"]["quad_knee"] > 0
+        return SimpleNamespace(
+            after_scores=BucketScores(
+                posterior=10.0,
+                quad_knee=25.0,
+                upper_front=0.0,
+                upper_back=0.0,
+                cns=5.0,
+            ),
+            readiness_after=88.0,
+            generated_at=datetime(2026, 5, 19, tzinfo=timezone.utc),
+        )
 
     async def fake_update(job_id, payload):
         updates.append(payload)
 
     monkeypatch.setattr(score_service, "_fetch_job", fake_fetch)
-    monkeypatch.setattr(score_service, "calculate_workout_score", fake_calculate)
+    monkeypatch.setattr(score_service, "apply_workout_load_delta", fake_apply_delta)
     monkeypatch.setattr(score_service, "_update_job", fake_update)
 
     anyio.run(score_service.process_workout_score_job, JOB_ID)
 
     assert updates[0] == {"status": "processing", "error_message": None}
     assert updates[1]["status"] == "complete"
-    assert updates[1]["result"] == {"readiness": 88.0}
+    assert updates[1]["result"]["readiness"] == 88.0
+    assert set(updates[1]["result"]) == {
+        "matched_exercises",
+        "skipped_exercises",
+        "bucket_load_delta",
+        "bucket_load_state",
+        "raw_bucket_load",
+        "cns_modifier",
+        "readiness",
+        "confidence",
+        "ambiguity_flags",
+        "generated_at",
+        "score_version",
+    }
+    assert updates[1]["result"]["score_version"] == "workout-score-v1"
     assert updates[1]["error_message"] is None
 
 
@@ -226,7 +260,7 @@ def test_score_job_failure_marks_failed_without_result(monkeypatch):
         updates.append(payload)
 
     monkeypatch.setattr(score_service, "_fetch_job", fake_fetch)
-    monkeypatch.setattr(score_service, "calculate_workout_score", fail_calculate)
+    monkeypatch.setattr(score_service, "calculate_workout_score_delta", fail_calculate)
     monkeypatch.setattr(score_service, "_update_job", fake_update)
 
     anyio.run(score_service.process_workout_score_job, JOB_ID)
@@ -242,10 +276,36 @@ def test_workout_score_job_status_endpoint_enforces_ownership(monkeypatch):
     async def fake_get_job(*, job_id, user_id):
         assert job_id == JOB_ID
         assert user_id == USER_ID
+        result = WorkoutScoreResult(
+            matched_exercises=[],
+            skipped_exercises=[],
+            bucket_load_delta={
+                "posterior": 0.0,
+                "quad_knee": 0.0,
+                "upper_front": 0.0,
+                "upper_back": 0.0,
+                "cns": 0.0,
+            },
+            bucket_load_state={
+                bucket: WorkoutScoreBucketState(
+                    load=0.0,
+                    freshness=100.0,
+                    label="fresh",
+                    recovery_hours_estimate=0.0,
+                )
+                for bucket in ("posterior", "quad_knee", "upper_front", "upper_back", "cns")
+            },
+            raw_bucket_load={},
+            cns_modifier=1.0,
+            readiness=90.0,
+            confidence=0.8,
+            ambiguity_flags=[],
+            generated_at=datetime(2026, 5, 19, tzinfo=timezone.utc),
+        )
         return WorkoutScoreJobStatusResponse(
             job_id=UUID(JOB_ID),
             status="complete",
-            result={"readiness": 90},
+            result=result,
         )
 
     monkeypatch.setattr(score_router, "get_workout_score_job_for_user", fake_get_job)
@@ -257,7 +317,8 @@ def test_workout_score_job_status_endpoint_enforces_ownership(monkeypatch):
         app.dependency_overrides.pop(get_current_user, None)
 
     assert response.status_code == 200
-    assert response.json()["result"] == {"readiness": 90}
+    assert response.json()["result"]["readiness"] == 90.0
+    assert response.json()["result"]["score_version"] == "workout-score-v1"
 
 
 def test_workout_score_job_status_endpoint_returns_404_for_unowned_job(monkeypatch):
@@ -275,3 +336,56 @@ def test_workout_score_job_status_endpoint_returns_404_for_unowned_job(monkeypat
         app.dependency_overrides.pop(get_current_user, None)
 
     assert response.status_code == 404
+
+
+def test_score_result_uses_typed_frontend_shape_and_normalized_load():
+    from calories.workout.score_service import calculate_workout_score
+
+    result = calculate_workout_score(
+        extraction=_training_extraction(),
+        user_weight_kg=80,
+    )
+
+    assert result.score_version == "workout-score-v1"
+    assert set(result.bucket_load_delta) == {"posterior", "quad_knee", "upper_front", "upper_back", "cns"}
+    assert set(result.bucket_load_state) == {"posterior", "quad_knee", "upper_front", "upper_back", "cns"}
+    assert result.bucket_load_state["quad_knee"].load <= 100.0
+    assert result.bucket_load_state["quad_knee"].freshness >= 0.0
+    assert result.matched_exercises[0].relative_intensity is not None
+    assert result.matched_exercises[0].intensity_modifier is not None
+
+
+def test_score_confidence_drops_when_exercises_are_skipped():
+    from calories.workout.score_service import calculate_workout_score
+
+    high_confidence = calculate_workout_score(
+        extraction=_training_extraction(),
+        user_weight_kg=80,
+    )
+    mixed = calculate_workout_score(
+        extraction=_training_extraction(
+            exercises=[
+                _training_extraction().exercises[0].model_dump(),
+                {
+                    "exercise_name": "mystery movement",
+                    "sets": _value(3),
+                    "reps": _value(10),
+                    "weight_kg": _value(20),
+                    "duration_seconds": _missing(),
+                    "distance_meters": _missing(),
+                    "rpe": _value(8),
+                    "soreness_mentioned": False,
+                    "fatigue_language": None,
+                    "primary_bucket": "cns",
+                    "secondary_bucket": None,
+                    "eccentric_coefficient": 1.0,
+                    "bucket_confidence": 0.4,
+                },
+            ]
+        ),
+        user_weight_kg=80,
+    )
+
+    assert mixed.confidence < high_confidence.confidence
+    assert mixed.skipped_exercises[0].exercise_name == "mystery movement"
+    assert "some_exercises_unmatched_or_unscored" in mixed.ambiguity_flags

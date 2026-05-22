@@ -6,9 +6,11 @@ from fastapi import HTTPException
 from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.exceptions import UserError
 
+import logfire
+
 from calories._agent_base import MODEL_GEMINI_FLASH_LITE, make_agent
 from calories.process_image.models import ProcessImageResponse
-from log_events import ErrorEvent, LLMCallEvent, LLMResponseEvent, emit
+from log_events import ErrorEvent, emit
 
 _STEP = "process_image"
 
@@ -47,7 +49,6 @@ def _image_agent() -> Agent[None, ProcessImageResponse]:
 
 async def analyse_food_image(image_bytes: bytes, content_type: str) -> ProcessImageResponse:
     binary = BinaryContent(data=image_bytes, media_type=content_type)
-    emit(LLMCallEvent(step=_STEP, model=MODEL_GEMINI_FLASH_LITE))
     try:
         result = await _image_agent().run(
             [binary, "Analyse this food image."],
@@ -59,5 +60,6 @@ async def analyse_food_image(image_bytes: bytes, content_type: str) -> ProcessIm
     except Exception as exc:
         emit(ErrorEvent(state=_STEP, detail=str(exc)))
         raise HTTPException(status_code=502, detail=f"LLM provider error — {_STEP}") from exc
-    emit(LLMResponseEvent(step=_STEP, finish_reason="stop"))
-    return result.output
+    output = result.output
+    logfire.info("agent_result {step}", step=_STEP, output=output.model_dump())
+    return output

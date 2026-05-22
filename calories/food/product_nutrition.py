@@ -279,6 +279,7 @@ async def _verify_product_match(
             "product_name": candidate.product_name,
             "brand_name": candidate.brand_name,
             "serving_size": candidate.serving_size,
+            "energy_kcal_100g": candidate.energy_kcal_100g,
             "similarity": round(candidate.similarity, 4),
         }
         for candidate in candidates

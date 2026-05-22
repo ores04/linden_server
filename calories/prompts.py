@@ -275,7 +275,9 @@ _PRODUCT_MATCH_SYSTEM: dict[str, str] = {
         '{"is_match": boolean, "matched_code": string|null, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
         "- Akzeptiere Markenprodukte nur, wenn Marke und Produktname plausibel übereinstimmen.\n"
         "- Akzeptiere generische Lebensmittel nur, wenn die Beschreibung wirklich gleichartig ist.\n"
-        "- Lehne ähnliche, aber andere Varianten/Geschmacksrichtungen ab."
+        "- Lehne ähnliche, aber andere Varianten/Geschmacksrichtungen ab.\n"
+        "- Lehne Kandidaten ab, deren Energiedichte (energy_kcal_100g) für das Lebensmittel unplausibel ist "
+        "(z. B. ein fertiges Getränk mit >150 kcal/100g deutet auf ein Pulver oder Konzentrat hin, nicht auf das fertige Getränk)."
     ),
     "en": (
         "You decide whether a user's food item and a database candidate describe the same product "
@@ -283,7 +285,9 @@ _PRODUCT_MATCH_SYSTEM: dict[str, str] = {
         '{"is_match": boolean, "matched_code": string|null, "confidence": "low"|"medium"|"high", "reasoning": string}\n'
         "- Accept branded products only when brand and product name plausibly match.\n"
         "- Accept generic foods only when the described food is truly equivalent.\n"
-        "- Reject similar but different variants or flavours."
+        "- Reject similar but different variants or flavours.\n"
+        "- Reject candidates whose energy density (energy_kcal_100g) is implausible for the item "
+        "(e.g. a ready-to-drink beverage with >150 kcal/100g suggests a powder or concentrate, not the prepared drink)."
     ),
 }
 

@@ -29,17 +29,6 @@ class StateTransitionEvent(LogEvent):
     to_state: str
 
 
-class LLMCallEvent(LogEvent):
-    event: Literal["llm_call"] = "llm_call"
-    step: str
-    model: str
-
-
-class LLMResponseEvent(LogEvent):
-    event: Literal["llm_response"] = "llm_response"
-    step: str
-    finish_reason: str
-
 
 class ToolInvocationEvent(LogEvent):
     event: Literal["tool_invocation"] = "tool_invocation"

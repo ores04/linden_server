@@ -28,7 +28,7 @@ from calories.prompts import (
     build_product_web_extract_prompt,
     build_product_web_search_prompt,
 )
-from log_events import ErrorEvent, ProductDbCandidatesEvent, ProductNutritionEvent, emit
+from log_events import ErrorEvent, ProductNutritionEvent, emit
 from openrouter import router_client
 
 PRODUCT_EMBEDDING_MODEL = "google/gemini-embedding-2-preview"
@@ -331,16 +331,6 @@ async def _verify_product_match(
 async def _lookup_product_nutrition(item: str, embedding: list[float]) -> ProductNutrition | None:
     try:
         candidates = await _lookup_db_candidates(item, embedding)
-        top5 = [
-            {
-                "code": c.code,
-                "name": c.product_name,
-                "brands": c.brands,
-                "similarity": round(c.similarity, 4),
-            }
-            for c in candidates[:5]
-        ]
-        emit(ProductDbCandidatesEvent(item=item, count=len(candidates), top_candidates=top5))
         match = await _verify_product_match(item, candidates)
     except Exception as exc:
         emit(
@@ -529,7 +519,6 @@ async def get_product_nutrition(item: str) -> ProductNutrition:
         emit(ErrorEvent(state="db_pool", detail="Product DB pool not initialized; falling back to web search"))
     if _pool is not None:
         try:
-            emit(ProductNutritionEvent(stage="db_query", outcome="start", item=item))
             embedding = await _embed_item(item)
             db_nutrition = await _lookup_product_nutrition(item, embedding)
             if db_nutrition is not None:

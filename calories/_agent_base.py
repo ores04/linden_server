@@ -3,11 +3,12 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, TypeVar, cast
 
+import logfire
 from fastapi import HTTPException
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import UserError
 
-from log_events import ErrorEvent, LLMCallEvent, LLMResponseEvent, emit
+from log_events import ErrorEvent, emit
 
 MODEL_GEMINI_FLASH_LITE = "openrouter:google/gemini-3.1-flash-lite-preview"
 MODEL_PERPLEXITY_SONAR = "openrouter:perplexity/sonar"
@@ -39,7 +40,6 @@ async def run_agent(
     instructions: str | None = None,
     deps: Any = None,
 ) -> T:
-    emit(LLMCallEvent(step=step, model=model_name))
     try:
         result = await agent.run(user_prompt, instructions=instructions, deps=deps)
     except UserError as exc:
@@ -49,5 +49,10 @@ async def run_agent(
         emit(ErrorEvent(state=step, detail=str(exc)))
         raise HTTPException(status_code=502, detail=f"LLM provider error — {step}") from exc
 
-    emit(LLMResponseEvent(step=step, finish_reason="stop"))
-    return cast(T, result.output)
+    output = result.output
+    logfire.info(
+        "agent_result {step}",
+        step=step,
+        output=output.model_dump() if hasattr(output, "model_dump") else str(output),
+    )
+    return cast(T, output)

@@ -4,6 +4,7 @@ import os
 from typing import Any
 
 import httpx
+import logfire
 import openai
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
@@ -38,6 +39,8 @@ class OpenRouterClient:
             api_key=_key,
             base_url=OPENROUTER_BASE_URL,
         )
+        logfire.instrument_openai(self._client)
+        logfire.instrument_openai(self._embed_client)
 
     async def get_generation_cost_cents(self, generation_id: str) -> int:
         """
@@ -79,6 +82,12 @@ class OpenRouterClient:
                 cost_cents = await self.get_generation_cost_cents(completion.id)
             except Exception:
                 pass
+        logfire.info(
+            "openrouter cost",
+            model=model,
+            generation_id=completion.id,
+            cost_cents=cost_cents,
+        )
         return text, cost_cents
 
     async def chat(

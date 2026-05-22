@@ -13,6 +13,8 @@ from pydantic_ai import Agent
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+import logfire
+
 from calories._agent_base import (
     MODEL_GEMINI_FLASH_LITE,
     MODEL_PERPLEXITY_SONAR,
@@ -559,6 +561,14 @@ async def estimate_product_backed_food_item(
         estimate_food_portion(item, portion_mode, note_text=note_text),
     )
     factor = portion.grams / 100.0
+    logfire.info(
+        "calorie_scaling {item} cal_per_100g={cal_per_100g} grams={grams} factor={factor} -> {calories}",
+        item=item,
+        cal_per_100g=nutrition.calories_per_100g,
+        grams=portion.grams,
+        factor=round(factor, 4),
+        calories=round(nutrition.calories_per_100g * factor),
+    )
     return FoodComponent(
         item=item,
         calories=round(nutrition.calories_per_100g * factor),

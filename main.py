@@ -15,6 +15,7 @@ from calories.process_note.router import router as calories_v2_router
 from calories.process_image.router import router as calories_process_image_router
 from calories.workout.load_state_router import router as workout_load_state_router
 from calories.food.product_nutrition import close_product_db_pool, init_product_db_pool
+from genai_prices import UpdatePrices, wait_prices_updated_async
 from calories.workout.score_router import router as workout_score_router
 from foods.router import router as foods_v2_router
 from calories.workout.constants import ensure_embeddings_backfilled
@@ -26,12 +27,16 @@ from revenuecat.router import router as revenuecat_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    update_prices = UpdatePrices()
+    update_prices.start()
+    await wait_prices_updated_async(timeout=10.0)
     await init_product_db_pool()
     await ensure_embeddings_backfilled()
     try:
         yield
     finally:
         await close_product_db_pool()
+        update_prices.stop()
 
 
 app = FastAPI(lifespan=lifespan)

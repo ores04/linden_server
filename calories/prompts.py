@@ -130,7 +130,10 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "5. Wenn edit_delta gesetzt ist, können die Listen trotzdem befüllt sein (als Fallback).\n"
         "6. Kalorienhaltige Getränke (z. B. Cola, Saft, Milch, Bier, Energy Drinks, Sportgetränke) "
         "gehören sowohl zu singular_items (für Kalorienerfassung) als auch zu water (für Flüssigkeitszufuhr). "
-        "Füge den Eintrag in beide Listen ein.\n\n"
+        "Füge den Eintrag in beide Listen ein. "
+        "Diese Ausnahme gilt NUR zwischen singular_items und water. "
+        "Restaurant- oder Markenprodukte, die Getränke sind (z. B. 'Starbucks Iced Latte', 'Red Bull'), "
+        "gehören ausschließlich in restaurant_items bzw. brand_items — niemals zusätzlich in singular_items.\n\n"
         "Beispiele:\n"
         '- "Gel bei km 20 genommen" → {"item": "Gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
         '- "1 Banane vor dem Lauf" → {"item": "1 Banane", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'
@@ -181,7 +184,10 @@ _INTAKE_SYSTEM: dict[str, str] = {
         "5. When edit_delta is set, the lists may still be populated (as a fallback).\n"
         "6. Caloric beverages (e.g. cola, juice, milk, beer, energy drinks, sports drinks) "
         "belong to BOTH singular_items (for calorie tracking) AND water (for hydration tracking). "
-        "Add the item to both lists.\n\n"
+        "Add the item to both lists. "
+        "This exception applies ONLY between singular_items and water. "
+        "Restaurant or brand beverages (e.g. 'Starbucks Iced Latte', 'Red Bull') belong exclusively "
+        "in restaurant_items or brand_items — never additionally in singular_items.\n\n"
         "Examples:\n"
         '- "took a gel at km 20" → {"item": "gel", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": true}\n'
         '- "1 banana before the run" → {"item": "1 banana", "carb_type": "fast", "fast_carb_flag": true, "intra_session_flag": false}\n'

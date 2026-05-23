@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from calories.workout.checkin_extraction_agent import CheckinExtractionResult
 from calories.workout.models import SessionType
@@ -121,6 +121,12 @@ class ParsedNote(BaseModel):
     water: list[str]
     workout: str | None
     edit_delta: str | None
+
+    @model_validator(mode="after")
+    def deduplicate_branded_from_singular(self) -> "ParsedNote":
+        branded = {i.item for i in self.restaurant_items} | {i.item for i in self.brand_items}
+        self.singular_items = [i for i in self.singular_items if i.item not in branded]
+        return self
 
 
 class PortionEstimate(BaseModel):
